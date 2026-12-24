@@ -212,50 +212,106 @@ function makeCurvedFlameGeometry(
 }
 
 /**
- * Garment fit, shared by every costume shell: the outer surface follows
- * the plump bean body at a near-even offset, so a costume neither sinks
- * into the body (tenggelam) at the collar nor floats away from it
- * (keluar/melayang) at the belly or hem. `flare` adds extra radius
- * toward the hem for capelets, ponchos and capes.
+ * Garment fit, shared by every costume shell. The shell is a bean,
+ * not a barrel: shoulders tuck in under the hood/helm, the belly
+ * swells gently, then the profile curves back in to a rounded hem
+ * that follows the plush body narrowing toward the feet. `flare`
+ * only fattens the mid-belly (it fades out at both edges, so it can
+ * never straighten the wall or widen the hem), `neckDip` drops the
+ * front neckline below the face while the sides/back rise into the
+ * hood, and `hemCurve` lifts the hem at the sides so the front and
+ * back hems arc like a U instead of ending in a flat cut.
  */
 interface GarmentFit {
   topY: number;
   hemY: number;
   flare?: number;
   offset?: number;
+  neckDip?: number;
+  hemCurve?: number;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
+  return t * t * (3 - 2 * t);
 }
 
 function garmentOuterRadius(y: number, fit: GarmentFit): number {
+  const bodyR = getBeanRadiusAtY(y);
   const t = Math.max(0, Math.min(1, (fit.topY - y) / Math.max(0.01, fit.topY - fit.hemY)));
-  return getBeanRadiusAtY(y) + (fit.offset ?? 0.05) + (fit.flare ?? 0) * t * t;
+  // Belly swell only: zero at the neckline and at the hem.
+  const belly = Math.pow(Math.sin(Math.PI * t), 1.15) * (fit.flare ?? 0);
+  // Rounded hem roll + shoulder tuck, so neither edge is a hard cut.
+  const hemRound = smoothstep(0.8, 1, t) * 0.034;
+  const shoulderTuck = (1 - smoothstep(0, 0.2, t)) * 0.02;
+  return Math.max(bodyR + 0.018, bodyR + (fit.offset ?? 0.05) + belly - hemRound - shoulderTuck);
+}
+
+/** Neckline height at angle theta (0 = front): dipped in front, rising into the hood at the sides/back. */
+function garmentTopYAt(theta: number, fit: GarmentFit): number {
+  const front = Math.pow((Math.cos(theta) + 1) / 2, 1.6);
+  return fit.topY - (fit.neckDip ?? 0.14) * front;
+}
+
+/** Hem height at angle theta: lowest at front/back centre, arcing up at the sides. */
+function garmentHemYAt(theta: number, fit: GarmentFit): number {
+  return fit.hemY + (fit.hemCurve ?? 0.07) * Math.pow(Math.abs(Math.sin(theta)), 1.5);
 }
 
 /**
  * Closed plush garment shell hugging the bean body, with visible
- * thickness at the collar and hem like the costume icons, while its
- * inner wall stays just inside the body surface (no gap, no z-fight).
- * Profile order matters: outer hem -> collar, then inner collar ->
- * hem. The reverse order makes the outer wall back-facing, so only
- * the inner wall renders and the costume looks like a sunken band.
- * phiStart/phiLength allow split-colour halves (pajamas).
+ * thickness at the neckline and hem like the costume icons, while
+ * its inner wall stays just inside the body surface (no gap, no
+ * z-fight). Rows run outer neckline -> hem, then inner hem ->
+ * neckline, so the rim faces close both edges. phiStart/phiLength
+ * allow split-colour halves (pajamas); theta 0 faces +Z (front),
+ * increasing toward +X, matching the old lathe convention.
  */
 function makeGarmentGeometry(
   fit: GarmentFit,
   phiStart = 0,
   phiLength = Math.PI * 2,
-): THREE.LatheGeometry {
-  const steps = 7;
-  const outerTopDown: Array<[number, number]> = [];
-  for (let i = 0; i <= steps; i++) {
-    const y = fit.topY + ((fit.hemY - fit.topY) * i) / steps;
-    outerTopDown.push([garmentOuterRadius(y, fit), y]);
+): THREE.BufferGeometry {
+  const fullCircle = phiLength >= Math.PI * 2 - 0.001;
+  const segments = fullCircle ? 48 : 26;
+  const cols = fullCircle ? segments : segments + 1;
+  // Denser rows near the edges so the shoulder and hem roll read round.
+  const profileV = [0, 0.07, 0.16, 0.3, 0.46, 0.62, 0.76, 0.87, 0.94, 0.98, 1];
+  const rows: Array<{ v: number; inner: boolean }> = [
+    ...profileV.map((v) => ({ v, inner: false })),
+    ...[...profileV].reverse().map((v) => ({ v, inner: true })),
+  ];
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  rows.forEach(({ v, inner }, row) => {
+    for (let col = 0; col < cols; col++) {
+      const theta = phiStart + (col / segments) * phiLength;
+      const yTop = garmentTopYAt(theta, fit);
+      const yHem = garmentHemYAt(theta, fit);
+      const y = yTop + (yHem - yTop) * v;
+      const r = Math.max(0.05, garmentOuterRadius(y, fit) - (inner ? 0.07 : 0));
+      positions.push(Math.sin(theta) * r, y, Math.cos(theta) * r);
+      uvs.push(col / segments, row / (rows.length - 1));
+    }
+  });
+
+  const indices: number[] = [];
+  for (let row = 0; row < rows.length - 1; row++) {
+    for (let col = 0; col < segments; col++) {
+      const nextCol = fullCircle ? (col + 1) % cols : col + 1;
+      const a = row * cols + col;
+      const b = row * cols + nextCol;
+      const c = (row + 1) * cols + col;
+      const d = (row + 1) * cols + nextCol;
+      indices.push(a, c, b, b, c, d);
+    }
   }
-  const innerTopDown = outerTopDown.map(([r, y]): [number, number] => [r - 0.075, y]);
-  // Repeat the outer hem point to close the hem rim face.
-  const pts = [...[...outerTopDown].reverse(), ...innerTopDown, outerTopDown[steps]].map(
-    ([r, y]) => new THREE.Vector2(Math.max(0.05, r), y),
-  );
-  const geo = new THREE.LatheGeometry(pts, 38, phiStart, phiLength);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
 }
@@ -695,6 +751,50 @@ function garmentFrontZ(x: number, y: number, fit: GarmentFit): number {
   return Math.sqrt(Math.max(0.04, r * r - x * x));
 }
 
+/**
+ * Soft rolled trim following the garment's own curved neckline or
+ * hem (fur trim, gorget, capelet edge). Replaces flat torus collars,
+ * whose horizontal band made hood and body read as two stacked pots.
+ */
+function addGarmentEdgeTube(
+  group: THREE.Group,
+  fit: GarmentFit,
+  edge: 'neck' | 'hem',
+  mat: CostumeMat,
+  tubeRadius: number,
+): void {
+  const points: THREE.Vector3[] = [];
+  const steps = 36;
+  for (let i = 0; i < steps; i++) {
+    const theta = (i / steps) * Math.PI * 2;
+    const y = edge === 'neck' ? garmentTopYAt(theta, fit) : garmentHemYAt(theta, fit) + 0.012;
+    const r = garmentOuterRadius(y, fit) + 0.004;
+    points.push(new THREE.Vector3(Math.sin(theta) * r, y, Math.cos(theta) * r));
+  }
+  const curve = new THREE.CatmullRomCurve3(points, true);
+  addPart(group, new THREE.TubeGeometry(curve, 72, tubeRadius, 10, true), mat, 0, 0, 0);
+}
+
+/** Quilt/seam line wrapped on the shell at profile fraction v (0 neck, 1 hem). */
+function addGarmentSeamTube(
+  group: THREE.Group,
+  fit: GarmentFit,
+  v: number,
+  mat: CostumeMat,
+  tubeRadius: number,
+): void {
+  const points: THREE.Vector3[] = [];
+  const steps = 36;
+  for (let i = 0; i < steps; i++) {
+    const theta = (i / steps) * Math.PI * 2;
+    const y = garmentTopYAt(theta, fit) + (garmentHemYAt(theta, fit) - garmentTopYAt(theta, fit)) * v;
+    const r = garmentOuterRadius(y, fit) + 0.002;
+    points.push(new THREE.Vector3(Math.sin(theta) * r, y, Math.cos(theta) * r));
+  }
+  const curve = new THREE.CatmullRomCurve3(points, true);
+  addPart(group, new THREE.TubeGeometry(curve, 72, tubeRadius, 8, true), mat, 0, 0, 0);
+}
+
 /** Flat motif (star / moon / leaf) laid on the garment front, hugging its curve. */
 function addFrontDecal(
   group: THREE.Group,
@@ -745,6 +845,16 @@ function makeLeafGeometry(length = 0.52, width = 0.2, depth = 0.035): THREE.Extr
   shape.quadraticCurveTo(-width, -length * 0.08, 0, -length / 2);
   const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 14 });
   geo.translate(0, 0, -depth / 2);
+  // Curve the panel backward at its edges and tips so it drapes on
+  // the round shell instead of hanging like a flat board.
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const bend = Math.pow(x / Math.max(0.01, width), 2) * 0.035 + Math.pow(y / Math.max(0.01, length / 2), 2) * 0.025;
+    pos.setZ(i, pos.getZ(i) - bend);
+  }
+  geo.computeVertexNormals();
   return geo;
 }
 
@@ -799,19 +909,21 @@ function addSnowflake(group: THREE.Group, mat: CostumeMat, x: number, y: number,
  * (rx 0.46) by a small even margin on both sides.
  */
 function addHood(group: THREE.Group, mat: CostumeMat, slim = false): void {
-  addPart(group, new THREE.SphereGeometry(slim ? 0.75 : 0.78, 26, 20), mat, 0, 1.27, -0.2, 0, 0, 0, 0.98, 0.94, 0.78);
+  // Cap sits low and back so its sides dive into the garment's raised
+  // shoulders: hood and body share one silhouette, no stacked seam.
+  addPart(group, new THREE.SphereGeometry(slim ? 0.76 : 0.79, 26, 20), mat, 0, 1.24, -0.18, 0, 0, 0, 0.99, 0.97, 0.8);
   addPart(
     group,
-    new THREE.TorusGeometry(slim ? 0.57 : 0.6, slim ? 0.115 : 0.165, 14, 34),
+    new THREE.TorusGeometry(slim ? 0.57 : 0.6, slim ? 0.115 : 0.155, 14, 34),
     mat,
     0,
-    1.21,
-    slim ? 0.32 : 0.27,
+    1.2,
+    slim ? 0.32 : 0.26,
     0,
     0,
     0,
     1,
-    1.04,
+    1.05,
     1,
   );
 }
@@ -826,8 +938,8 @@ function addHoodStitches(group: THREE.Group, mat: CostumeMat): void {
       dashGeo.clone(),
       mat,
       Math.cos(a) * 0.6,
-      1.21 + Math.sin(a) * 0.624,
-      0.44,
+      1.2 + Math.sin(a) * 0.63,
+      0.408,
       0,
       0,
       a + Math.PI / 2,
@@ -844,10 +956,13 @@ interface LimbSlots {
 }
 
 /**
- * Sleeves live in the arm slots (shoulder at ±0.62, 0.74) centred on
- * the arm capsule itself, so the paw stays inside the sleeve through
- * walk/run/attack/cast arm swings instead of poking out of a static
- * tube. `mat`/`cuffMat` may be a [left, right] pair (pajama split).
+ * Sleeves live in the arm slots (shoulder at ±0.67, 0.74), angled
+ * along the arm capsule (26 degrees out from the body), so they
+ * follow walk/run/attack/cast swings. The sleeve covers the upper
+ * arm only and stops at a cuff on the side of the body; the plush
+ * paw itself pokes out past the cuff, instead of fake paws stuck
+ * on the belly. `mat`/`cuffMat` may be a [left, right] pair
+ * (pajama split).
  */
 function addSleeves(
   limbs: LimbSlots,
@@ -857,27 +972,32 @@ function addSleeves(
 ): void {
   const pick = (m: CostumeMat | [CostumeMat, CostumeMat], i: number) =>
     Array.isArray(m) ? m[i] : m;
+  // Unit direction from shoulder to paw tip, and paw tip distance.
+  const dirX = Math.sin(0.46);
+  const dirY = -Math.cos(0.46);
   [limbs.leftArm, limbs.rightArm].forEach((slot, i) => {
     const sign = i === 0 ? -1 : 1;
+    const centreDist = short ? 0.04 : 0.075;
     addPart(
       slot,
-      new THREE.CapsuleGeometry(short ? 0.185 : 0.19, short ? 0.05 : 0.16, 8, 14),
+      new THREE.CapsuleGeometry(short ? 0.18 : 0.175, short ? 0.0 : 0.03, 8, 14),
       pick(mat, i),
-      sign * (short ? 0.03 : 0.045),
-      short ? -0.02 : -0.055,
-      0.01,
+      sign * dirX * centreDist,
+      dirY * centreDist,
+      0.015,
       0,
       0,
       sign * 0.46,
     );
     if (cuffMat) {
+      const cuffDist = short ? 0.2 : 0.235;
       addPart(
         slot,
-        new THREE.TorusGeometry(0.16, 0.045, 10, 20),
+        new THREE.TorusGeometry(0.148, 0.042, 10, 20),
         pick(cuffMat, i),
-        sign * 0.135,
-        -0.24,
-        0.01,
+        sign * dirX * cuffDist,
+        dirY * cuffDist,
+        0.015,
         Math.PI / 2,
         0,
         sign * 0.46,
@@ -944,17 +1064,17 @@ function buildCostume(
     // Hood cap + rim around the face, same fur as the body.
     addHood(costumeSlot, furMat, true);
     // Body shell + short sleeves in fur colour, so the plush reads as
-    // one hooded body instead of a cream dress on every character.
-    const fit: GarmentFit = { topY: 0.94, hemY: 0.22, flare: 0.01 };
+    // one hooded bean body instead of a cream dress on every character.
+    const fit: GarmentFit = { topY: 1.0, hemY: 0.2, flare: 0.015, neckDip: 0.14, hemCurve: 0.06 };
     addPart(costumeSlot, makeGarmentGeometry(fit), furMat, 0, 0, 0);
     addSleeves(limbs, furMat, undefined, true);
 
     const wearsScarf = ['ignis', 'terron', 'voltix', 'glacius', 'umbra'].includes(spritelingId);
     if (wearsScarf) {
-      // Rolled scarf: two stacked tori whose outer wall clears the
-      // shell evenly (shell R ~0.76 at the neck, scarf outer ~0.83).
-      addPart(costumeSlot, new THREE.TorusGeometry(0.68, 0.145, 14, 32), cowlMat, 0, 0.9, 0.01, Math.PI / 2);
-      addPart(costumeSlot, new THREE.TorusGeometry(0.7, 0.115, 12, 32), cowlMat, 0, 0.78, 0.01, Math.PI / 2);
+      // Rolled scarf: two soft rolls hugging the neckline curve,
+      // sized to the shell so they read as a scarf, not a barrel hoop.
+      addPart(costumeSlot, new THREE.TorusGeometry(0.665, 0.128, 14, 32), cowlMat, 0, 0.885, 0.01, Math.PI / 2);
+      addPart(costumeSlot, new THREE.TorusGeometry(0.685, 0.102, 12, 32), cowlMat, 0, 0.775, 0.01, Math.PI / 2);
       if (spritelingId === 'glacius') {
         // White snowflake pinned on the scarf front, tail tucked left.
         addSnowflake(costumeSlot, whiteMat, 0.3, 0.72, garmentFrontZ(0.3, 0.72, fit) + 0.07);
@@ -1043,20 +1163,15 @@ function buildCostume(
         0.4,
       );
     });
-    // Capelet hugging the shoulders, shorter than a robe so the
-    // plush body and feet peek out below the hem.
-    const fit: GarmentFit = { topY: 0.95, hemY: 0.4, flare: 0.1, offset: 0.055 };
+    // Hoodie body: bean shell rising into the hood at the shoulders,
+    // belly swelling then curving in to a rounded hem above the feet.
+    const fit: GarmentFit = { topY: 1.03, hemY: 0.3, flare: 0.035, offset: 0.052, neckDip: 0.24, hemCurve: 0.09 };
     addPart(costumeSlot, makeGarmentGeometry(fit), clothMat, 0, 0, 0);
-    addPart(costumeSlot, new THREE.TorusGeometry(0.68, 0.1, 12, 30), clothMat, 0, 0.9, 0.01, Math.PI / 2);
-    addGoldClasp(costumeSlot, goldMat, 0, 0.82, garmentFrontZ(0, 0.82, fit) + 0.02);
-    // Cream paw tips peeking at the front hem, tucked into the shell.
-    [-1, 1].forEach((sign) => {
-      addPart(costumeSlot, new THREE.SphereGeometry(0.16, 14, 12), creamMat, sign * 0.44, 0.42, garmentFrontZ(sign * 0.44, 0.42, fit) - 0.04, 0, sign * 0.55, 0, 1.15, 0.72, 0.62);
-      [-0.07, 0, 0.07].forEach((dx) => {
-        const tx = sign * 0.44 + dx;
-        addPart(costumeSlot, new THREE.SphereGeometry(0.045, 8, 8), creamMat, tx, 0.52, garmentFrontZ(tx, 0.52, fit) - 0.015, 0, sign * 0.55, 0, 1, 1, 0.55);
-      });
-    });
+    addGarmentEdgeTube(costumeSlot, fit, 'neck', clothMat, 0.04);
+    addGoldClasp(costumeSlot, goldMat, 0, 0.7, garmentFrontZ(0, 0.7, fit) + 0.015);
+    // Red sleeves with cream cuffs on the sides; the real paws poke
+    // out past the cuffs (no paw decals stuck on the belly).
+    addSleeves(limbs, clothMat, creamMat);
   } else if (costume === 'pajamas') {
     // Pastel split onesie: pink left / blue right (costume colour),
     // yellow + white stars, front buttons, hood resting behind the neck.
@@ -1064,14 +1179,14 @@ function buildCostume(
     const lavenderMat = plush('#cdbcf2');
     const starMat = plush('#ffe98a');
     const buttonMat = plush('#fdf6ec');
-    // Lathe phi: 0 at +Z front, increasing toward +X. Right half 0..PI.
-    const fit: GarmentFit = { topY: 0.93, hemY: 0.2, flare: 0.01 };
+    // Theta 0 at +Z front, increasing toward +X. Right half 0..PI.
+    const fit: GarmentFit = { topY: 0.99, hemY: 0.19, flare: 0.012, offset: 0.048, neckDip: 0.18, hemCurve: 0.05 };
     addPart(costumeSlot, makeGarmentGeometry(fit, 0, Math.PI), clothMat, 0, 0, 0);
     addPart(costumeSlot, makeGarmentGeometry(fit, Math.PI, Math.PI), pinkMat, 0, 0, 0);
     // Hood resting on the back shoulders (visible from side/back,
-    // not swallowed by the body) + collar ring clearing the shell.
-    addPart(costumeSlot, new THREE.SphereGeometry(0.4, 18, 14), lavenderMat, 0, 0.9, -0.6, 0.3, 0, 0, 1.08, 0.72, 0.75);
-    addPart(costumeSlot, new THREE.TorusGeometry(0.68, 0.1, 12, 30), lavenderMat, 0, 0.9, 0.01, Math.PI / 2);
+    // not swallowed by the body) + soft trim on the neckline curve.
+    addPart(costumeSlot, new THREE.SphereGeometry(0.4, 18, 14), lavenderMat, 0, 0.92, -0.58, 0.3, 0, 0, 1.08, 0.72, 0.75);
+    addGarmentEdgeTube(costumeSlot, fit, 'neck', lavenderMat, 0.045);
     // Sleeves follow the split colours and the arms, with soft cuffs.
     addSleeves(limbs, [pinkMat, clothMat], [pinkMat, clothMat]);
     // Leg cuffs ride in the leg slots, around the top of each foot.
@@ -1108,16 +1223,17 @@ function buildCostume(
     // Deep purple robe + capelet collar, gold trim, tassels, moons and
     // stars, bell sleeves with gold cuffs. (Hat is separate headwear.)
     const deepMat = plush('#4a2680');
-    const fit: GarmentFit = { topY: 0.94, hemY: 0.18, flare: 0.05 };
+    const fit: GarmentFit = { topY: 1.0, hemY: 0.17, flare: 0.045, neckDip: 0.14, hemCurve: 0.07 };
     addPart(costumeSlot, makeGarmentGeometry(fit), clothMat, 0, 0, 0);
-    // Capelet layered over the robe shoulders, gold edge on its hem.
-    const capeletFit: GarmentFit = { topY: 0.97, hemY: 0.64, flare: 0.09, offset: 0.08 };
+    // Capelet layered over the robe shoulders, its hem arcing up at
+    // the sides with a gold edge following the curve.
+    const capeletFit: GarmentFit = { topY: 1.04, hemY: 0.62, flare: 0.04, offset: 0.065, neckDip: 0.24, hemCurve: 0.09 };
     addPart(costumeSlot, makeGarmentGeometry(capeletFit), deepMat, 0, 0, 0);
-    addPart(costumeSlot, new THREE.TorusGeometry(garmentOuterRadius(0.66, capeletFit) - 0.035, 0.028, 10, 36), goldMat, 0, 0.66, 0, Math.PI / 2);
-    // Rolled collar with gold piping, clearing the capelet evenly.
-    addPart(costumeSlot, new THREE.TorusGeometry(0.67, 0.13, 14, 32), clothMat, 0, 0.93, 0.01, Math.PI / 2);
-    addPart(costumeSlot, new THREE.TorusGeometry(0.74, 0.028, 8, 32), goldMat, 0, 0.87, 0.01, Math.PI / 2);
-    addGoldClasp(costumeSlot, goldMat, 0, 0.84, garmentFrontZ(0, 0.84, capeletFit) + 0.02);
+    addGarmentEdgeTube(costumeSlot, capeletFit, 'hem', goldMat, 0.028);
+    // Rolled collar on the neckline curve with gold piping below it.
+    addGarmentEdgeTube(costumeSlot, capeletFit, 'neck', clothMat, 0.055);
+    addGarmentSeamTube(costumeSlot, capeletFit, 0.22, goldMat, 0.02);
+    addGoldClasp(costumeSlot, goldMat, 0, 0.73, garmentFrontZ(0, 0.73, capeletFit) + 0.02);
     // Gold front opening trim lying on the robe slope below the capelet.
     [-1, 1].forEach((sign) => {
       addPart(costumeSlot, new THREE.CapsuleGeometry(0.04, 0.44, 6, 10), goldMat, sign * 0.1, 0.48, garmentFrontZ(sign * 0.1, 0.48, fit) - 0.005, 0.16, sign * 0.12, sign * 0.04, 1, 1, 0.55);
@@ -1128,14 +1244,15 @@ function buildCostume(
       addPart(costumeSlot, new THREE.SphereGeometry(0.055, 10, 10), goldMat, sign * 0.28, 0.56, garmentFrontZ(sign * 0.28, 0.56, fit) + 0.045, 0, 0, 0, 1, 0.8, 1);
       addPart(costumeSlot, new THREE.CylinderGeometry(0.03, 0.065, 0.14, 12), goldMat, sign * 0.28, 0.45, garmentFrontZ(sign * 0.28, 0.45, fit) + 0.035);
     });
-    // Bell sleeves in the arm slots, gold cuff at the opening.
+    // Bell sleeves in the arm slots, gold cuff at the opening, paw
+    // poking out past the cuff on the side of the body.
     [limbs.leftArm, limbs.rightArm].forEach((slot, i) => {
       const sign = i === 0 ? -1 : 1;
-      addPart(slot, new THREE.CylinderGeometry(0.15, 0.22, 0.38, 18), clothMat, sign * 0.045, -0.06, 0.01, 0, 0, sign * 0.46);
-      addPart(slot, new THREE.TorusGeometry(0.2, 0.035, 10, 22), goldMat, sign * 0.12, -0.23, 0.01, Math.PI / 2, 0, sign * 0.46);
+      addPart(slot, new THREE.CylinderGeometry(0.155, 0.215, 0.3, 18), clothMat, sign * 0.03, -0.045, 0.015, 0, 0, sign * 0.46);
+      addPart(slot, new THREE.TorusGeometry(0.19, 0.034, 10, 22), goldMat, sign * 0.095, -0.19, 0.015, Math.PI / 2, 0, sign * 0.46);
     });
-    // Gold hem band on the robe hem.
-    addPart(costumeSlot, new THREE.TorusGeometry(garmentOuterRadius(0.22, fit) - 0.03, 0.028, 10, 36), goldMat, 0, 0.22, 0, Math.PI / 2);
+    // Gold trim following the robe's curved hem.
+    addGarmentEdgeTube(costumeSlot, fit, 'hem', goldMat, 0.03);
     // Moons and stars print, below the capelet hem so none is buried.
     const moon = makeMoonGeometry(0.1);
     const star = makeStarGeometry(0.075);
@@ -1159,15 +1276,15 @@ function buildCostume(
     const steelDarkMat = new THREE.MeshStandardMaterial({ color: 0x7e90ab, roughness: 0.38, metalness: 0.7 });
     mats.push(steelMat, steelLightMat, steelDarkMat);
 
-    // Red cape shell hugging the torso, flaring to the hem.
-    const fit: GarmentFit = { topY: 0.94, hemY: 0.28, flare: 0.1, offset: 0.055 };
+    // Red tunic/cape shell: bean profile swelling at the belly and
+    // curving in to a rounded hem, shoulders rising into the helm.
+    const fit: GarmentFit = { topY: 1.02, hemY: 0.26, flare: 0.03, offset: 0.052, neckDip: 0.16, hemCurve: 0.08 };
     addPart(costumeSlot, makeGarmentGeometry(fit), capeMat, 0, 0, 0);
-    // Pointed cape panels lying on the front hem.
-    [-1, 1].forEach((sign) => {
-      addPart(costumeSlot, makeLeafGeometry(0.5, 0.2, 0.04), capeMat, sign * 0.4, 0.32, garmentFrontZ(sign * 0.4, 0.32, fit) - 0.01, 0.12, sign * 0.5, Math.PI + sign * 0.18);
-    });
+    // Single pointed cape tail at the BACK hem only; the front hem
+    // stays a clean rounded curve over the feet.
+    addPart(costumeSlot, makeLeafGeometry(0.46, 0.24, 0.04), capeMat, 0, 0.34, -garmentFrontZ(0, 0.34, fit) + 0.03, -0.14, Math.PI, Math.PI);
     // Helm dome + rim ring framing the face, same fit as the hoods.
-    addPart(costumeSlot, new THREE.SphereGeometry(0.79, 28, 20), steelMat, 0, 1.3, -0.2, 0, 0, 0, 0.99, 0.94, 0.78);
+    addPart(costumeSlot, new THREE.SphereGeometry(0.8, 28, 20), steelMat, 0, 1.26, -0.18, 0, 0, 0, 0.99, 0.97, 0.8);
     addPart(costumeSlot, new THREE.TorusGeometry(0.6, 0.15, 14, 34), steelMat, 0, 1.21, 0.27, 0, 0, 0, 1, 1.04, 1);
     // Central ridge fin sunk into the dome top.
     addPart(costumeSlot, new THREE.CapsuleGeometry(0.075, 0.52, 8, 12), steelLightMat, 0, 2.0, -0.08, Math.PI / 2 - 0.18, 0, 0, 0.55, 1, 1);
@@ -1194,13 +1311,16 @@ function buildCostume(
       addPart(costumeSlot, new THREE.CylinderGeometry(0.14, 0.14, 0.09, 18), steelDarkMat, sign * 0.73, 1.23, 0.08, 0, 0, Math.PI / 2);
       addPart(costumeSlot, new THREE.SphereGeometry(0.05, 10, 10), steelLightMat, sign * 0.79, 1.23, 0.08);
     });
-    addPart(costumeSlot, new THREE.TorusGeometry(0.68, 0.1, 12, 32), steelMat, 0, 0.9, 0.01, Math.PI / 2);
-    // Pauldrons resting on the cape shoulders, arm swinging beneath.
+    // Steel gorget following the neckline curve into the helm.
+    addGarmentEdgeTube(costumeSlot, fit, 'neck', steelMat, 0.05);
+    // Pauldrons seated on the shoulders (overlapping the shell, not
+    // floating beside it), steel sleeves beneath, paws out the cuffs.
     [-1, 1].forEach((sign) => {
-      addPart(costumeSlot, new THREE.SphereGeometry(0.26, 18, 14), steelMat, sign * 0.71, 0.86, 0.05, 0, 0, sign * 0.25, 1, 0.78, 1.05);
-      addPart(costumeSlot, new THREE.TorusGeometry(0.23, 0.035, 8, 22), steelDarkMat, sign * 0.73, 0.76, 0.05, Math.PI / 2, 0, sign * 0.25);
+      addPart(costumeSlot, new THREE.SphereGeometry(0.245, 18, 14), steelMat, sign * 0.66, 0.88, 0.04, 0, 0, sign * 0.3, 1, 0.8, 1.05);
+      addPart(costumeSlot, new THREE.TorusGeometry(0.21, 0.032, 8, 22), steelDarkMat, sign * 0.69, 0.775, 0.04, Math.PI / 2, 0, sign * 0.3);
     });
-    addGoldClasp(costumeSlot, goldMat, 0.34, 0.8, garmentFrontZ(0.34, 0.8, fit) + 0.03);
+    addSleeves(limbs, steelMat, steelDarkMat, true);
+    addGoldClasp(costumeSlot, goldMat, 0.34, 0.76, garmentFrontZ(0.34, 0.76, fit) + 0.025);
   } else if (costume === 'frog_cape') {
     // Green frog hood (eye bumps with black pupils, nostrils) +
     // leaf-panel poncho tied with a bow at the neck.
@@ -1217,21 +1337,25 @@ function buildCostume(
     [-1, 1].forEach((sign) => {
       addPart(costumeSlot, new THREE.SphereGeometry(0.022, 8, 8), darkMat, sign * 0.07, 1.8, 0.42, 0, 0, 0, 1, 1, 0.5);
     });
-    // Poncho hugging the shoulders, flaring wide to the hem.
-    const fit: GarmentFit = { topY: 0.95, hemY: 0.34, flare: 0.14, offset: 0.055 };
+    // Poncho bean shell rising into the hood, rounded hem curving
+    // in above the feet instead of a wide flat-cut cone.
+    const fit: GarmentFit = { topY: 1.03, hemY: 0.28, flare: 0.04, offset: 0.052, neckDip: 0.22, hemCurve: 0.1 };
     addPart(costumeSlot, makeGarmentGeometry(fit), clothMat, 0, 0, 0);
-    // Leaf panels draped on the poncho front, with veins.
+    addGarmentEdgeTube(costumeSlot, fit, 'neck', clothMat, 0.04);
+    // Green sleeves with pale cuffs; paws poke out at the sides.
+    addSleeves(limbs, clothMat, lightMat);
+    // Small leaf panels curved onto the poncho sides, tips ending
+    // above the hem so they never hang like boards over the feet.
     [-1, 1].forEach((sign) => {
-      addPart(costumeSlot, makeLeafGeometry(0.62, 0.26, 0.04), lightMat, sign * 0.4, 0.44, garmentFrontZ(sign * 0.4, 0.44, fit) - 0.01, 0.14, sign * 0.48, Math.PI + sign * 0.22);
-      addPart(costumeSlot, new THREE.CapsuleGeometry(0.016, 0.42, 4, 6), stitchMat, sign * 0.42, 0.44, garmentFrontZ(sign * 0.42, 0.44, fit) + 0.025, 0.14, sign * 0.48, sign * 0.22);
+      addPart(costumeSlot, makeLeafGeometry(0.36, 0.17, 0.035), lightMat, sign * 0.42, 0.55, garmentFrontZ(sign * 0.42, 0.55, fit) + 0.004, 0.18, sign * 0.55, Math.PI + sign * 0.3);
+      addPart(costumeSlot, new THREE.CapsuleGeometry(0.013, 0.22, 4, 6), stitchMat, sign * 0.44, 0.55, garmentFrontZ(sign * 0.44, 0.55, fit) + 0.03, 0.18, sign * 0.55, sign * 0.3);
     });
-    addPart(costumeSlot, makeLeafGeometry(0.52, 0.2, 0.04), clothMat, 0, 0.4, garmentFrontZ(0, 0.4, fit) - 0.005, 0.16, 0, Math.PI);
     // Bow tie resting on the poncho neckline.
     [-1, 1].forEach((sign) => {
-      addPart(costumeSlot, new THREE.SphereGeometry(0.13, 12, 10), lightMat, sign * 0.16, 0.86, garmentFrontZ(sign * 0.16, 0.86, fit) + 0.02, 0, sign * 0.3, sign * 0.5, 1.35, 0.72, 0.55);
-      addPart(costumeSlot, new THREE.CapsuleGeometry(0.028, 0.16, 6, 8), stitchMat, sign * 0.07, 0.7, garmentFrontZ(sign * 0.07, 0.7, fit) + 0.03, 0.12, 0, sign * 0.35);
+      addPart(costumeSlot, new THREE.SphereGeometry(0.115, 12, 10), lightMat, sign * 0.145, 0.83, garmentFrontZ(sign * 0.145, 0.83, fit) + 0.02, 0, sign * 0.3, sign * 0.5, 1.35, 0.72, 0.55);
+      addPart(costumeSlot, new THREE.CapsuleGeometry(0.024, 0.13, 6, 8), stitchMat, sign * 0.06, 0.69, garmentFrontZ(sign * 0.06, 0.69, fit) + 0.025, 0.12, 0, sign * 0.35);
     });
-    addPart(costumeSlot, new THREE.SphereGeometry(0.07, 12, 10), stitchMat, 0, 0.86, garmentFrontZ(0, 0.86, fit) + 0.05, 0, 0, 0, 1, 1, 0.7);
+    addPart(costumeSlot, new THREE.SphereGeometry(0.062, 12, 10), stitchMat, 0, 0.83, garmentFrontZ(0, 0.83, fit) + 0.045, 0, 0, 0, 1, 1, 0.7);
   } else if (costume === 'winter_parka') {
     // Blue quilted parka: thick white fur hood trim, fur cuffs and hem,
     // front pockets, zipper, blue mittens.
@@ -1240,14 +1364,16 @@ function buildCostume(
     addHood(costumeSlot, clothMat);
     // White fur trim layered just inside the cloth hood rim.
     addPart(costumeSlot, new THREE.TorusGeometry(0.57, 0.145, 14, 34), furMat, 0, 1.21, 0.4, 0, 0, 0, 1, 1.05, 0.9);
-    const fit: GarmentFit = { topY: 0.94, hemY: 0.24, flare: 0.02, offset: 0.06 };
+    const fit: GarmentFit = { topY: 1.02, hemY: 0.22, flare: 0.025, offset: 0.058, neckDip: 0.22, hemCurve: 0.07 };
     addPart(costumeSlot, makeGarmentGeometry(fit), clothMat, 0, 0, 0);
-    // Quilted seams half-sunk into the shell, following its radius.
-    [0.7, 0.52, 0.34].forEach((y) => {
-      addPart(costumeSlot, new THREE.TorusGeometry(garmentOuterRadius(y, fit) - 0.012, 0.02, 8, 36), seamMat, 0, y, 0, Math.PI / 2);
+    // Fur collar roll on the neckline curve, bridging hood and body.
+    addGarmentEdgeTube(costumeSlot, fit, 'neck', furMat, 0.055);
+    // Quilted seams wrapped on the shell, arcing with its profile.
+    [0.38, 0.58, 0.78].forEach((v) => {
+      addGarmentSeamTube(costumeSlot, fit, v, seamMat, 0.018);
     });
-    // Fur hem wrapping the shell edge.
-    addPart(costumeSlot, new THREE.TorusGeometry(garmentOuterRadius(0.26, fit) - 0.02, 0.075, 12, 36), furMat, 0, 0.26, 0, Math.PI / 2);
+    // Fur hem following the shell's rounded hem curve.
+    addGarmentEdgeTube(costumeSlot, fit, 'hem', furMat, 0.07);
     // Sleeves with fur cuffs; mittens ride in the arm slots on the paws.
     addSleeves(limbs, clothMat, furMat);
     [limbs.leftArm, limbs.rightArm].forEach((slot, i) => {
@@ -1255,11 +1381,11 @@ function buildCostume(
       addPart(slot, new THREE.SphereGeometry(0.15, 14, 12), clothMat, sign * 0.17, -0.32, 0.02, 0, 0, sign * 0.3, 0.9, 1.05, 0.9);
     });
     // Zipper lying on the shell slope + pull at the top.
-    addPart(costumeSlot, new THREE.CapsuleGeometry(0.035, 0.48, 6, 8), seamMat, 0, 0.56, garmentFrontZ(0, 0.56, fit) - 0.005, 0.15, 0, 0, 1, 1, 0.55);
-    addPart(costumeSlot, new THREE.BoxGeometry(0.07, 0.11, 0.03), seamMat, 0, 0.8, garmentFrontZ(0, 0.8, fit) + 0.02, 0.15, 0, 0);
+    addPart(costumeSlot, new THREE.CapsuleGeometry(0.035, 0.48, 6, 8), seamMat, 0, 0.54, garmentFrontZ(0, 0.54, fit) - 0.005, 0.15, 0, 0, 1, 1, 0.55);
+    addPart(costumeSlot, new THREE.BoxGeometry(0.07, 0.11, 0.03), seamMat, 0, 0.72, garmentFrontZ(0, 0.72, fit) + 0.02, 0.15, 0, 0);
     // Front pockets flattened onto the shell, with flap seams.
     [-1, 1].forEach((sign) => {
-      addPart(costumeSlot, new THREE.SphereGeometry(0.19, 14, 12), clothMat, sign * 0.37, 0.42, garmentFrontZ(sign * 0.37, 0.42, fit) - 0.05, 0, sign * 0.5, 0, 0.95, 0.9, 0.45);
+      addPart(costumeSlot, new THREE.SphereGeometry(0.19, 14, 12), clothMat, sign * 0.37, 0.41, garmentFrontZ(sign * 0.37, 0.41, fit) - 0.075, 0.14, sign * 0.5, 0, 0.95, 0.9, 0.38);
       addPart(costumeSlot, new THREE.CapsuleGeometry(0.032, 0.22, 6, 8), seamMat, sign * 0.37, 0.53, garmentFrontZ(sign * 0.37, 0.53, fit) + 0.015, 0, sign * 0.5, Math.PI / 2);
     });
   }
@@ -1539,8 +1665,8 @@ export function buildModularPlushRig(
   eyesSlot.position.set(0, 1.16, 0.692);
   mouthSlot.position.set(0, 1.055, 0.742);
   cheeksSlot.position.set(0, 1.07, 0.652);
-  leftArmSlot.position.set(-0.62, 0.74, 0.04);
-  rightArmSlot.position.set(0.62, 0.74, 0.04);
+  leftArmSlot.position.set(-0.67, 0.74, 0.07);
+  rightArmSlot.position.set(0.67, 0.74, 0.07);
   leftLegSlot.position.set(-0.26, 0.21, 0.1);
   rightLegSlot.position.set(0.26, 0.21, 0.1);
 

@@ -107,8 +107,11 @@ export function PlushPortraitSvg({
         <path d="M57 27 L62.5 7 L45 19.5 Z" fill={accent} stroke={ink} strokeWidth="2.2" strokeLinejoin="round" />
         <path d="M23.4 23 L20.8 12 L30 19.2 Z" fill="#fff2de" />
         <path d="M56.6 23 L59.2 12 L50 19.2 Z" fill="#fff2de" />
-        <path d="M19 46 C18 20 62 20 61 46 L61 54 L19 54 Z" fill={accent} stroke={ink} strokeWidth="2.2" strokeLinejoin="round" />
-        <path d="M19 52 Q40 60.5 61 52 L61 63 C58 70 50 72 45 71 L40 66 L35 71 C30 72 22 70 19 63 Z" fill={accent} stroke={ink} strokeWidth="2" strokeLinejoin="round" />
+        <path d="M19 62 C17.5 44 19 21 40 20 C61 21 62.5 44 61 62 C59 69.5 50 72 45 71 L40 66 L35 71 C30 72 21 69.5 19 62 Z" fill={accent} stroke={ink} strokeWidth="2.2" strokeLinejoin="round" />
+        <ellipse cx="16" cy="54" rx="4.8" ry="7.5" transform="rotate(18 16 54)" fill={accent} stroke={ink} strokeWidth="2" />
+        <ellipse cx="64" cy="54" rx="4.8" ry="7.5" transform="rotate(-18 64 54)" fill={accent} stroke={ink} strokeWidth="2" />
+        <circle cx="13.8" cy="60.5" r="3.4" fill="#fff2de" stroke={ink} strokeWidth="1.7" />
+        <circle cx="66.2" cy="60.5" r="3.4" fill="#fff2de" stroke={ink} strokeWidth="1.7" />
       </>)}
     {costume === 'pajamas' && (<>
         <ellipse cx="40" cy="51" rx="17" ry="7" fill="#cdbcf2" stroke={ink} strokeWidth="1.8" />
@@ -128,7 +131,7 @@ export function PlushPortraitSvg({
         <ellipse cx="40" cy="18.5" rx="3.4" ry="6" fill="#d9e4f0" stroke="#33415c" strokeWidth="1.8" />
         <circle cx="18.5" cy="41" r="4.4" fill="#93a6c0" stroke="#33415c" strokeWidth="1.8" />
         <circle cx="61.5" cy="41" r="4.4" fill="#93a6c0" stroke="#33415c" strokeWidth="1.8" />
-        <path d="M19 52 Q40 60.5 61 52 L62 64 C59 70.5 50 72 45 71 L40 66 L35 71 C30 72 21 70.5 18 64 Z" fill={cape} stroke={ink} strokeWidth="2" strokeLinejoin="round" />
+        <path d="M18.5 62 C18 52 19 45 21 40 L59 40 C61 45 62 52 61.5 62 C59 69.5 50 72 45 71 L40 66 L35 71 C30 72 21 69.5 18.5 62 Z" fill={cape} stroke={ink} strokeWidth="2" strokeLinejoin="round" />
       </>)}
     {costume === 'frog_cape' && (<>
         <circle cx="25.5" cy="18.5" r="7.6" fill={accent} stroke={ink} strokeWidth="2.2" />
@@ -137,12 +140,14 @@ export function PlushPortraitSvg({
         <circle cx="54.5" cy="17.5" r="3.1" fill="#2b2135" />
         <circle cx="26.5" cy="16.5" r="1" fill="#ffffff" />
         <circle cx="55.5" cy="16.5" r="1" fill="#ffffff" />
-        <path d="M19 46 C18 23 62 23 61 46 L61 54 L19 54 Z" fill={accent} stroke={ink} strokeWidth="2.2" strokeLinejoin="round" />
-        <path d="M18 52 Q40 61 62 52 L63 62 Q54 71 45 70.5 L40 65.5 L35 70.5 Q26 71 17 62 Z" fill={accent} stroke={ink} strokeWidth="2" strokeLinejoin="round" />
+        <path d="M18.5 61 C17 44 19 23 40 22 C61 23 63 44 61.5 61 C59 69 50 71.5 45 70.5 L40 65.5 L35 70.5 C30 71.5 21 69 18.5 61 Z" fill={accent} stroke={ink} strokeWidth="2.2" strokeLinejoin="round" />
+        <ellipse cx="15.8" cy="54" rx="4.8" ry="7.5" transform="rotate(18 15.8 54)" fill={accent} stroke={ink} strokeWidth="2" />
+        <ellipse cx="64.2" cy="54" rx="4.8" ry="7.5" transform="rotate(-18 64.2 54)" fill={accent} stroke={ink} strokeWidth="2" />
+        <circle cx="13.6" cy="60.5" r="3.4" fill={body} stroke={ink} strokeWidth="1.7" />
+        <circle cx="66.4" cy="60.5" r="3.4" fill={body} stroke={ink} strokeWidth="1.7" />
       </>)}
     {costume === 'winter_parka' && (<>
-        <path d="M19 46 C18 20 62 20 61 46 L61 55 L19 55 Z" fill={accent} stroke={ink} strokeWidth="2.2" strokeLinejoin="round" />
-        <path d="M19 52 Q40 60.5 61 52 L61 63 C58 70 50 72 45 71 L40 66 L35 71 C30 72 22 70 19 63 Z" fill={accent} stroke={ink} strokeWidth="2" strokeLinejoin="round" />
+        <path d="M19 62 C17.5 44 19 21 40 20 C61 21 62.5 44 61 62 C59 69.5 50 72 45 71 L40 66 L35 71 C30 72 21 69.5 19 62 Z" fill={accent} stroke={ink} strokeWidth="2.2" strokeLinejoin="round" />
         <ellipse cx="15.5" cy="56" rx="4.8" ry="7.5" transform="rotate(16 15.5 56)" fill={accent} stroke={ink} strokeWidth="2" />
         <ellipse cx="64.5" cy="56" rx="4.8" ry="7.5" transform="rotate(-16 64.5 56)" fill={accent} stroke={ink} strokeWidth="2" />
       </>)}
@@ -201,8 +206,7 @@ export function PlushPortraitSvg({
         <circle cx="44.2" cy="22.6" r="1.5" fill="#fff2de" />
         <circle cx="40" cy="56.5" r="4" fill="#f2bc45" stroke="#8a5a10" strokeWidth="1.6" />
         <circle cx="40" cy="56.5" r="1.6" fill="#ffe98a" />
-        <ellipse cx="26" cy="66.5" rx="6" ry="3.6" fill="#fff2de" stroke={ink} strokeWidth="1.6" />
-        <ellipse cx="54" cy="66.5" rx="6" ry="3.6" fill="#fff2de" stroke={ink} strokeWidth="1.6" />
+        <path d="M29 62 Q40 68.5 51 62" fill="none" stroke="#fff2de" strokeWidth="2.2" strokeLinecap="round" />
       </>)}
     {costume === 'pajamas' && (<>
         <path d="M27 53.5 Q40 59 53 53.5" fill="none" stroke="#cdbcf2" strokeWidth="4.4" strokeLinecap="round" />
@@ -225,13 +229,17 @@ export function PlushPortraitSvg({
         <path d="M29.5 65.4 L30.3 67 L32 67.2 L30.8 68.4 L31.1 70.1 L29.5 69.3 L27.9 70.1 L28.2 68.4 L27 67.2 L28.7 67 Z" fill="#ffe98a" strokeLinejoin="round" />
         <path d="M50.5 65.4 L51.3 67 L53 67.2 L51.8 68.4 L52.1 70.1 L50.5 69.3 L48.9 70.1 L49.2 68.4 L48 67.2 L49.7 67 Z" fill="#ffe98a" strokeLinejoin="round" />
         <path d="M20.5 68.5 Q40 73 59.5 68.5" fill="none" stroke="#f2bc45" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="16" cy="63" r="3.3" fill={body} stroke={ink} strokeWidth="1.7" />
+        <circle cx="64" cy="63" r="3.3" fill={body} stroke={ink} strokeWidth="1.7" />
       </>)}
     {costume === 'knight_armor' && (<>
         <path d="M22 33.5 Q40 27.5 58 33.5 L58 27 Q40 21.5 22 27 Z" fill="#d9e4f0" stroke="#33415c" strokeWidth="1.8" strokeLinejoin="round" />
         <path d="M29 29.2 v3.6 M34 28.2 v4 M40 27.8 v4.2 M46 28.2 v4 M51 29.2 v3.6" stroke="#2b2430" strokeWidth="2.6" strokeLinecap="round" />
         <path d="M24 50.5 Q40 56.5 56 50.5" fill="none" stroke="#93a6c0" strokeWidth="3.4" strokeLinecap="round" />
-        <ellipse cx="20.5" cy="54" rx="6" ry="4.6" fill="#b9c6d8" stroke="#33415c" strokeWidth="1.8" />
-        <ellipse cx="59.5" cy="54" rx="6" ry="4.6" fill="#b9c6d8" stroke="#33415c" strokeWidth="1.8" />
+        <ellipse cx="20.5" cy="53" rx="6" ry="4.6" fill="#b9c6d8" stroke="#33415c" strokeWidth="1.8" />
+        <ellipse cx="59.5" cy="53" rx="6" ry="4.6" fill="#b9c6d8" stroke="#33415c" strokeWidth="1.8" />
+        <circle cx="16.5" cy="59.5" r="3.3" fill={body} stroke={ink} strokeWidth="1.7" />
+        <circle cx="63.5" cy="59.5" r="3.3" fill={body} stroke={ink} strokeWidth="1.7" />
         <circle cx="52" cy="57.5" r="3.4" fill="#f2bc45" stroke="#8a5a10" strokeWidth="1.5" />
         <circle cx="52" cy="57.5" r="1.3" fill="#ffe98a" />
       </>)}
@@ -239,9 +247,9 @@ export function PlushPortraitSvg({
         <ellipse cx="40" cy="40" rx="19" ry="16" fill="none" stroke="#3d7a2e" strokeWidth="1.6" strokeDasharray="2.6 2.2" opacity="0.75" />
         <circle cx="37" cy="24.8" r="1.1" fill="#2b2135" />
         <circle cx="43" cy="24.8" r="1.1" fill="#2b2135" />
-        <path d="M40 57 Q32 50.5 25.5 54 Q29 62.5 40 60 Z" fill="#8fd07a" stroke="#24401c" strokeWidth="1.7" strokeLinejoin="round" />
-        <path d="M40 57 Q48 50.5 54.5 54 Q51 62.5 40 60 Z" fill="#a5dd8f" stroke="#24401c" strokeWidth="1.7" strokeLinejoin="round" />
-        <path d="M40 59.5 Q33 64 28 68.5 M40 59.5 Q47 64 52 68.5" fill="none" stroke="#3d7a2e" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M35 58 Q28.5 54 24 57.5 Q27.5 64 35 62.5 Z" fill="#8fd07a" stroke="#24401c" strokeWidth="1.6" strokeLinejoin="round" />
+        <path d="M45 58 Q51.5 54 56 57.5 Q52.5 64 45 62.5 Z" fill="#a5dd8f" stroke="#24401c" strokeWidth="1.6" strokeLinejoin="round" />
+        <path d="M34 59.5 Q30 61 27 62.5 M46 59.5 Q50 61 53 62.5" fill="none" stroke="#3d7a2e" strokeWidth="1.4" strokeLinecap="round" />
         <ellipse cx="33.5" cy="55.5" rx="5" ry="3.2" transform="rotate(-24 33.5 55.5)" fill="#8fd07a" stroke="#24401c" strokeWidth="1.6" />
         <ellipse cx="46.5" cy="55.5" rx="5" ry="3.2" transform="rotate(24 46.5 55.5)" fill="#8fd07a" stroke="#24401c" strokeWidth="1.6" />
         <circle cx="40" cy="55.8" r="2.4" fill="#3d7a2e" stroke="#24401c" strokeWidth="1.3" />
@@ -256,6 +264,8 @@ export function PlushPortraitSvg({
         <path d="M46.5 60.5 h8 v6.5 h-8 Z" fill="none" stroke="#3d7ab8" strokeWidth="1.8" strokeLinejoin="round" />
         <path d="M20 68.5 Q40 73 60 68.5" fill="none" stroke="#fbf7ee" strokeWidth="4.4" strokeLinecap="round" />
         <path d="M13.5 60.5 Q16 63 19 62 M61 62 Q64 63 66.5 60.5" fill="none" stroke="#fbf7ee" strokeWidth="3.6" strokeLinecap="round" />
+        <circle cx="13.8" cy="64" r="3.6" fill={accent} stroke={ink} strokeWidth="1.7" />
+        <circle cx="66.2" cy="64" r="3.6" fill={accent} stroke={ink} strokeWidth="1.7" />
       </>)}
   </svg>
   );
