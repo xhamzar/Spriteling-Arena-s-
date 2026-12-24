@@ -148,8 +148,8 @@ function makeSmoothBeanGeometry(): THREE.LatheGeometry {
  */
 function makeConformingFaceGeometry(): THREE.BufferGeometry {
   const cy = 1.16;
-  const rx = 0.445;
-  const ry = 0.345;
+  const rx = 0.46;
+  const ry = 0.4;
   const geo = new THREE.SphereGeometry(1, 32, 22, 0, Math.PI * 2, 0, Math.PI);
   const pos = geo.attributes.position as THREE.BufferAttribute;
 
@@ -265,9 +265,9 @@ function addSmileMouth(
   let curve: THREE.Curve<THREE.Vector3>;
   if (expression === 'happy') {
     curve = new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(-0.088, 0.014, 0),
-      new THREE.Vector3(0, -0.044, 0.016),
-      new THREE.Vector3(0.088, 0.014, 0),
+      new THREE.Vector3(-0.07, 0.012, 0),
+      new THREE.Vector3(0, -0.036, 0.014),
+      new THREE.Vector3(0.07, 0.012, 0),
     );
   } else if (expression === 'excited') {
     curve = new THREE.QuadraticBezierCurve3(
@@ -336,7 +336,7 @@ function buildEyesForExpression(
       lid.position.set(ex, 0.01, 0.012);
       eyesSlot.add(lid);
     } else {
-      const r = expression === 'surprised' ? 0.088 : expression === 'excited' ? 0.079 : 0.074;
+      const r = expression === 'surprised' ? 0.078 : expression === 'excited' ? 0.07 : 0.064;
       const eye = markOwned(new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), eyeMat.clone()));
       eye.scale.set(0.95, expression === 'excited' ? 1.12 : 1.06, 0.62);
       eye.position.set(ex, 0, 0);
@@ -368,6 +368,14 @@ function buildEyesForExpression(
   browMat.dispose();
 }
 
+/**
+ * Signature elemental ears / tufts / tails, matched to the reference
+ * strip (public/assets/aistudio/Arena_Spriteling__Kustomisasi_Ignis):
+ * Ignis big twin flames + flame tail, Aqualis droplet fin on top,
+ * Terron smooth hood (sprout is its default headwear), Voltix zigzag
+ * lightning ears, Zephyra twin green leaves, Glacius ice-crystal tuft,
+ * Naturia brown antlers, Umbra small dark horns.
+ */
 function buildElementEarsAndTail(
   earsSlot: THREE.Group,
   backSlot: THREE.Group,
@@ -385,193 +393,241 @@ function buildElementEarsAndTail(
     const outerMat = new THREE.MeshStandardMaterial({
       color: 0xff6b24,
       emissive: 0xff4500,
-      emissiveIntensity: 0.58,
+      emissiveIntensity: 0.5,
       roughness: 0.42,
+    });
+    const midMat = new THREE.MeshStandardMaterial({
+      color: 0xff9420,
+      emissive: 0xff6a00,
+      emissiveIntensity: 0.55,
+      roughness: 0.4,
     });
     const innerMat = new THREE.MeshStandardMaterial({
       color: 0xffd666,
       emissive: 0xff9d00,
-      emissiveIntensity: 0.72,
+      emissiveIntensity: 0.65,
       roughness: 0.35,
     });
 
-    // Sculpted soft curved flame ears (zero harsh cones!)
+    // Big billowing twin flame ears with a visible yellow core in front.
     [-0.36, 0.36].forEach((x, i) => {
       const sign = i === 0 ? -1 : 1;
       const ear = new THREE.Group();
-      ear.position.set(x, 1.56, -0.02);
-      ear.rotation.z = -sign * 0.24;
+      ear.position.set(x, 1.46, -0.04);
+      ear.rotation.z = -sign * 0.18;
 
       const mainWisp = markOwned(
-        new THREE.Mesh(makeCurvedFlameGeometry(0.62, 0.22, sign * 0.12, -0.06), outerMat.clone()),
+        new THREE.Mesh(makeCurvedFlameGeometry(0.94, 0.3, sign * 0.17, -0.08), outerMat.clone()),
       );
       const sideWisp = markOwned(
-        new THREE.Mesh(makeCurvedFlameGeometry(0.36, 0.14, sign * 0.14, -0.02), outerMat.clone()),
+        new THREE.Mesh(makeCurvedFlameGeometry(0.58, 0.2, sign * 0.19, -0.04), midMat.clone()),
       );
-      sideWisp.position.set(sign * 0.12, 0.04, 0.02);
-      sideWisp.rotation.z = -sign * 0.36;
+      sideWisp.position.set(sign * 0.15, 0.02, 0.03);
+      sideWisp.rotation.z = -sign * 0.42;
 
       const core = markOwned(
-        new THREE.Mesh(makeCurvedFlameGeometry(0.38, 0.13, sign * 0.07, -0.03), innerMat.clone()),
+        new THREE.Mesh(makeCurvedFlameGeometry(0.62, 0.185, sign * 0.1, -0.03), innerMat.clone()),
       );
-      core.position.set(0, 0.04, 0.08);
+      core.position.set(0, 0.05, 0.17);
       ear.add(mainWisp, sideWisp, core);
       earsSlot.add(ear);
       flameParts.push(ear);
     });
 
-    // Soft fluffy plush tail with sculpted curling flame tip
+    // Fluffy cream tail base with a big sculpted flame tip behind.
     tailGroup = new THREE.Group();
-    tailGroup.position.set(0, 0.5, -0.58);
+    tailGroup.position.set(-0.16, 0.46, -0.56);
     const plushBase = markOwned(
-      new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 14), makePlushMaterial(bodyColor, textures)),
+      new THREE.Mesh(new THREE.SphereGeometry(0.29, 16, 14), makePlushMaterial(bodyColor, textures)),
     );
-    plushBase.scale.set(0.92, 0.88, 1.18);
-    plushBase.position.set(0, 0.04, -0.08);
+    plushBase.scale.set(0.95, 0.88, 1.2);
+    plushBase.position.set(0, 0.02, -0.1);
 
     const flameOuter = markOwned(
-      new THREE.Mesh(makeCurvedFlameGeometry(0.76, 0.28, 0.1, -0.2), outerMat.clone()),
+      new THREE.Mesh(makeCurvedFlameGeometry(0.92, 0.33, 0.08, -0.24), outerMat.clone()),
     );
-    flameOuter.position.set(0, 0.14, -0.22);
-    flameOuter.rotation.x = -0.38;
+    flameOuter.position.set(0, 0.1, -0.26);
+    flameOuter.rotation.x = -0.42;
 
     const flameSide = markOwned(
-      new THREE.Mesh(makeCurvedFlameGeometry(0.46, 0.18, -0.14, -0.12), outerMat.clone()),
+      new THREE.Mesh(makeCurvedFlameGeometry(0.56, 0.21, -0.16, -0.14), midMat.clone()),
     );
-    flameSide.position.set(-0.08, 0.18, -0.2);
-    flameSide.rotation.set(-0.34, 0, 0.35);
+    flameSide.position.set(-0.1, 0.16, -0.24);
+    flameSide.rotation.set(-0.38, 0, 0.38);
 
     const flameInner = markOwned(
-      new THREE.Mesh(makeCurvedFlameGeometry(0.5, 0.17, 0.06, -0.12), innerMat.clone()),
+      new THREE.Mesh(makeCurvedFlameGeometry(0.6, 0.2, 0.05, -0.14), innerMat.clone()),
     );
-    flameInner.position.set(0, 0.16, -0.14);
-    flameInner.rotation.x = -0.36;
+    flameInner.position.set(0, 0.14, -0.12);
+    flameInner.rotation.x = -0.4;
 
     tailGroup.add(plushBase, flameOuter, flameSide, flameInner);
     backSlot.add(tailGroup);
     flameParts.push(flameOuter, flameInner);
 
     outerMat.dispose();
+    midMat.dispose();
     innerMat.dispose();
   } else if (earStyle === 'drop') {
-    const earMat = makePlushMaterial(bodyColor, textures);
-    [-0.4, 0.4].forEach((x, i) => {
-      const sign = i === 0 ? -1 : 1;
-      const ear = markOwned(
-        new THREE.Mesh(makeCurvedFlameGeometry(0.4, 0.17, sign * 0.08, -0.04), earMat.clone()),
+    // Single droplet fin sprouting from the top of the hood, plus two
+    // small flattened side fins (reference strip, not cat ears).
+    const dropMat = makePlushMaterial('#7fc4f5', textures);
+    const finMat = makePlushMaterial(bodyColor, textures);
+    const drop = markOwned(
+      new THREE.Mesh(makeCurvedFlameGeometry(0.58, 0.21, 0.11, -0.04), dropMat.clone()),
+    );
+    drop.position.set(0, 1.68, -0.02);
+    drop.rotation.z = -0.16;
+    const dropCore = markOwned(
+      new THREE.Mesh(makeCurvedFlameGeometry(0.38, 0.13, 0.07, -0.02), makePlushMaterial('#cdeaff', textures)),
+    );
+    dropCore.position.set(0.01, 1.72, 0.1);
+    dropCore.rotation.z = -0.16;
+    earsSlot.add(drop, dropCore);
+    [-1, 1].forEach((sign) => {
+      const fin = markOwned(
+        new THREE.Mesh(makeCurvedFlameGeometry(0.3, 0.13, sign * 0.09, -0.03), finMat.clone()),
       );
-      ear.position.set(x, 1.56, 0.0);
-      ear.rotation.z = -sign * 0.48;
-      earsSlot.add(ear);
+      fin.position.set(sign * 0.52, 1.34, -0.04);
+      fin.rotation.z = -sign * 0.85;
+      fin.scale.set(1, 1, 0.45);
+      earsSlot.add(fin);
     });
     tailGroup = new THREE.Group();
-    tailGroup.position.set(0, 0.48, -0.62);
+    tailGroup.position.set(0, 0.46, -0.62);
     const tail = markOwned(
-      new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), makePlushMaterial('#4fa4f0', textures)),
+      new THREE.Mesh(makeCurvedFlameGeometry(0.5, 0.2, 0.06, -0.2), dropMat.clone()),
     );
-    tail.scale.set(0.88, 0.85, 1.38);
+    tail.rotation.x = -0.5;
+    tail.scale.set(1, 1, 0.55);
     tailGroup.add(tail);
     backSlot.add(tailGroup);
-    earMat.dispose();
+    dropMat.dispose();
+    finMat.dispose();
+  } else if (earStyle === 'leaf_tuft') {
+    // Smooth stone hood, no ears: Terron's sprout is its default
+    // headwear, so it stays readable over hooded costumes too.
+    tailGroup = new THREE.Group();
+    tailGroup.position.set(0, 0.42, -0.62);
+    const tail = markOwned(
+      new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), makePlushMaterial(bodyColor, textures)),
+    );
+    tail.scale.set(1, 0.85, 1.1);
+    tailGroup.add(tail);
+    backSlot.add(tailGroup);
   } else if (earStyle === 'lightning') {
     const boltMat = new THREE.MeshStandardMaterial({
-      color: 0xffe054,
+      color: 0xffd83e,
       emissive: 0xd99b00,
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.32,
       roughness: 0.46,
     });
-    [-0.36, 0.36].forEach((x, i) => {
+    const boltCoreMat = new THREE.MeshStandardMaterial({
+      color: 0xfff3a0,
+      emissive: 0xf5b301,
+      emissiveIntensity: 0.4,
+      roughness: 0.4,
+    });
+    // Zigzag lightning-bolt ears, tips kicked outward.
+    [-0.38, 0.38].forEach((x, i) => {
       const sign = i === 0 ? -1 : 1;
       const ear = new THREE.Group();
-      ear.position.set(x, 1.56, -0.02);
-      ear.rotation.z = -sign * 0.4;
-      const e1 = markOwned(
-        new THREE.Mesh(makeCurvedFlameGeometry(0.54, 0.16, sign * 0.16, -0.02), boltMat.clone()),
-      );
-      ear.add(e1);
+      ear.position.set(x, 1.46, -0.02);
+      ear.rotation.z = -sign * 0.3;
+      ear.scale.x = sign;
+      const bolt = markOwned(new THREE.Mesh(makeBoltGeometry(0.82, 0.38), boltMat.clone()));
+      const core = markOwned(new THREE.Mesh(makeBoltGeometry(0.6, 0.25), boltCoreMat.clone()));
+      core.position.set(0.015, 0.05, 0.055);
+      ear.add(bolt, core);
       earsSlot.add(ear);
     });
     tailGroup = new THREE.Group();
-    tailGroup.position.set(0, 0.6, -0.66);
-    const tail = markOwned(
-      new THREE.Mesh(makeCurvedFlameGeometry(0.54, 0.14, 0.18, -0.18), boltMat.clone()),
-    );
-    tail.rotation.set(-0.45, 0, 0.25);
+    tailGroup.position.set(0.1, 0.52, -0.64);
+    const tail = markOwned(new THREE.Mesh(makeBoltGeometry(0.56, 0.26), boltMat.clone()));
+    tail.rotation.set(-0.55, 0, 0.5);
     tailGroup.add(tail);
     backSlot.add(tailGroup);
     boltMat.dispose();
+    boltCoreMat.dispose();
   } else if (earStyle === 'feather') {
-    const mat = makePlushMaterial(bodyColor, textures);
-    const leafMat = makePlushMaterial('#7fd48b', textures);
-    [-0.4, 0.4].forEach((x, i) => {
-      const e = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), mat.clone()));
-      e.scale.set(0.95, 1.28, 0.7);
-      e.position.set(x, 1.58, 0);
-      e.rotation.z = i === 0 ? 0.38 : -0.38;
-      earsSlot.add(e);
+    // Twin green leaves sprouting from the top of the cream hood.
+    const leafMat = makePlushMaterial('#4da843', textures);
+    const leafLightMat = makePlushMaterial('#6fc45e', textures);
+    [-1, 1].forEach((sign) => {
+      const leaf = markOwned(
+        new THREE.Mesh(makeLeafGeometry(0.74, 0.27, 0.05), (sign < 0 ? leafMat : leafLightMat).clone()),
+      );
+      leaf.position.set(sign * 0.16, 1.92, -0.02);
+      leaf.rotation.set(-0.18, sign * 0.25, -sign * 0.62);
+      earsSlot.add(leaf);
     });
-    const plume = markOwned(
-      new THREE.Mesh(makeCurvedFlameGeometry(0.46, 0.14, 0.14, -0.06), leafMat.clone()),
+    const bud = markOwned(
+      new THREE.Mesh(makeLeafGeometry(0.52, 0.19, 0.045), leafLightMat.clone()),
     );
-    plume.position.set(0.06, 1.72, -0.04);
-    plume.rotation.z = -0.3;
-    earsSlot.add(plume);
-    mat.dispose();
+    bud.position.set(0, 1.96, -0.08);
+    bud.rotation.set(-0.3, 0, 0.08);
+    earsSlot.add(bud);
     leafMat.dispose();
+    leafLightMat.dispose();
   } else if (earStyle === 'polar') {
-    const mat = makePlushMaterial(bodyColor, textures);
-    [-0.42, 0.42].forEach((x) => {
-      const e = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), mat.clone()));
-      e.scale.set(1, 0.96, 0.78);
-      e.position.set(x, 1.6, -0.02);
-      earsSlot.add(e);
+    // Small ice-crystal tuft on top of the hood, no bear ears.
+    const iceMat = new THREE.MeshStandardMaterial({
+      color: 0x9fd8f7,
+      emissive: 0x3d8fd1,
+      emissiveIntensity: 0.22,
+      roughness: 0.32,
     });
+    const snowMat = makePlushMaterial('#f4f9ff', textures);
+    const tuft = new THREE.Group();
+    tuft.position.set(0, 1.7, -0.02);
+    const main = markOwned(new THREE.Mesh(makeCurvedFlameGeometry(0.54, 0.19, 0.06, -0.03), iceMat.clone()));
+    const left = markOwned(new THREE.Mesh(makeCurvedFlameGeometry(0.38, 0.14, -0.07, -0.02), iceMat.clone()));
+    left.position.set(-0.13, -0.02, 0);
+    left.rotation.z = 0.42;
+    const right = markOwned(new THREE.Mesh(makeCurvedFlameGeometry(0.4, 0.14, 0.07, -0.02), snowMat.clone()));
+    right.position.set(0.13, -0.02, 0.02);
+    right.rotation.z = -0.42;
+    tuft.add(main, left, right);
+    earsSlot.add(tuft);
     tailGroup = new THREE.Group();
-    tailGroup.position.set(0, 0.46, -0.64);
-    const tail = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), mat.clone()));
+    tailGroup.position.set(0, 0.44, -0.64);
+    const tail = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), snowMat.clone()));
     tailGroup.add(tail);
     backSlot.add(tailGroup);
-    mat.dispose();
+    iceMat.dispose();
+    snowMat.dispose();
   } else if (earStyle === 'antler') {
-    const twigMat = makePlushMaterial('#916641', textures);
-    const blossomMat = new THREE.MeshStandardMaterial({ color: 0xffd75e, roughness: 0.55 });
-    [-0.36, 0.36].forEach((x, i) => {
+    const twigMat = makePlushMaterial('#8a5f3a', textures);
+    [-0.34, 0.34].forEach((x, i) => {
       const sign = i === 0 ? -1 : 1;
       const g = new THREE.Group();
-      g.position.set(x, 1.58, 0);
-      g.rotation.z = -sign * 0.25;
-      const main = markOwned(new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.32, 6, 8), twigMat.clone()));
-      main.position.y = 0.18;
-      const branch = markOwned(new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.18, 6, 8), twigMat.clone()));
-      branch.position.set(sign * 0.1, 0.22, 0);
-      branch.rotation.z = -sign * 0.78;
-      const bud = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 10), blossomMat.clone()));
-      bud.position.set(sign * 0.19, 0.32, 0);
-      g.add(main, branch, bud);
+      g.position.set(x, 1.6, -0.02);
+      g.rotation.z = -sign * 0.3;
+      const main = markOwned(new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.34, 6, 10), twigMat.clone()));
+      main.position.y = 0.2;
+      const branchLow = markOwned(new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.2, 6, 8), twigMat.clone()));
+      branchLow.position.set(sign * 0.11, 0.2, 0);
+      branchLow.rotation.z = -sign * 0.85;
+      const branchHigh = markOwned(new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.17, 6, 8), twigMat.clone()));
+      branchHigh.position.set(sign * 0.09, 0.38, 0);
+      branchHigh.rotation.z = -sign * 0.7;
+      g.add(main, branchLow, branchHigh);
       earsSlot.add(g);
     });
     twigMat.dispose();
-    blossomMat.dispose();
   } else if (earStyle === 'umbra_horn') {
-    const hornMat = makePlushMaterial(accentColor, textures, 0x6224b8, 0.24);
-    [-0.38, 0.38].forEach((x, i) => {
+    // Small dark-purple horns, close to the hood colour.
+    const hornMat = makePlushMaterial('#6b45a8', textures, 0x3d1a70, 0.18);
+    [-0.34, 0.34].forEach((x, i) => {
       const sign = i === 0 ? -1 : 1;
       const e = markOwned(
-        new THREE.Mesh(makeCurvedFlameGeometry(0.46, 0.17, sign * 0.1, -0.05), hornMat.clone()),
+        new THREE.Mesh(makeCurvedFlameGeometry(0.47, 0.16, sign * 0.07, -0.04), hornMat.clone()),
       );
-      e.position.set(x, 1.56, -0.02);
-      e.rotation.z = -sign * 0.28;
+      e.position.set(x, 1.62, -0.02);
+      e.rotation.z = -sign * 0.3;
       earsSlot.add(e);
     });
     hornMat.dispose();
-  } else {
-    const mat = makePlushMaterial(bodyColor, textures);
-    [-0.4, 0.4].forEach((x) => {
-      const e = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), mat.clone()));
-      e.position.set(x, 1.56, -0.02);
-      earsSlot.add(e);
-    });
-    mat.dispose();
   }
 
   return tailGroup;
@@ -697,10 +753,67 @@ function makeLeafGeometry(length = 0.52, width = 0.2, depth = 0.035): THREE.Extr
   return geo;
 }
 
+/** Zigzag lightning bolt, base at origin, tip up (Voltix ears/tail). */
+function makeBoltGeometry(height = 0.62, width = 0.3, depth = 0.09): THREE.ExtrudeGeometry {
+  const w = width / 2;
+  const shape = new THREE.Shape();
+  shape.moveTo(w * 0.55, height);
+  shape.lineTo(-w, height * 0.42);
+  shape.lineTo(-w * 0.12, height * 0.42);
+  shape.lineTo(-w * 0.62, 0);
+  shape.lineTo(w, height * 0.58);
+  shape.lineTo(w * 0.1, height * 0.58);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.025,
+    bevelSize: 0.025,
+    bevelSegments: 2,
+  });
+  geo.translate(0, 0, -depth / 2);
+  return geo;
+}
+
+/** Small plump heart motif (Aqualis belly), centred at origin. */
+function makeHeartGeometry(size = 0.16, depth = 0.035): THREE.ExtrudeGeometry {
+  const s = size;
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -s * 0.85);
+  shape.bezierCurveTo(-s * 1.25, -s * 0.05, -s * 0.95, s * 0.95, -s * 0.42, s * 0.95);
+  shape.bezierCurveTo(-s * 0.14, s * 0.95, 0, s * 0.72, 0, s * 0.5);
+  shape.bezierCurveTo(0, s * 0.72, s * 0.14, s * 0.95, s * 0.42, s * 0.95);
+  shape.bezierCurveTo(s * 0.95, s * 0.95, s * 1.25, -s * 0.05, 0, -s * 0.85);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 16 });
+  geo.translate(0, 0, -depth / 2);
+  return geo;
+}
+
+/** Flat white snowflake motif for Glacius' scarf front. */
+function addSnowflake(group: THREE.Group, mat: CostumeMat, x: number, y: number, z: number): void {
+  for (let i = 0; i < 3; i++) {
+    addPart(group, new THREE.CapsuleGeometry(0.02, 0.17, 4, 6), mat, x, y, z, 0, 0, (i * Math.PI) / 3, 1, 1, 0.5);
+  }
+  addPart(group, new THREE.SphereGeometry(0.038, 10, 8), mat, x, y, z + 0.005, 0, 0, 0, 1, 1, 0.5);
+}
+
 /** Hood = back/top cap + thick rim ring framing the cream face, as in the icons. */
-function addHood(group: THREE.Group, mat: CostumeMat): void {
-  addPart(group, new THREE.SphereGeometry(0.78, 26, 20), mat, 0, 1.24, -0.2, 0, 0, 0, 0.98, 0.94, 0.78);
-  addPart(group, new THREE.TorusGeometry(0.6, 0.165, 14, 34), mat, 0, 1.18, 0.27, 0, 0, 0, 1, 1.04, 1);
+function addHood(group: THREE.Group, mat: CostumeMat, slim = false): void {
+  addPart(group, new THREE.SphereGeometry(slim ? 0.75 : 0.78, 26, 20), mat, 0, 1.24, -0.2, 0, 0, 0, 0.98, 0.94, 0.78);
+  addPart(
+    group,
+    new THREE.TorusGeometry(slim ? 0.57 : 0.6, slim ? 0.115 : 0.165, 14, 34),
+    mat,
+    0,
+    1.18,
+    slim ? 0.32 : 0.27,
+    0,
+    0,
+    0,
+    1,
+    1.04,
+    1,
+  );
 }
 
 /** Dashed stitching around the hood rim (visible in every hooded icon). */
@@ -742,10 +855,10 @@ function addSleeves(
   [-1, 1].forEach((sign) => {
     addPart(
       group,
-      new THREE.CapsuleGeometry(short ? 0.2 : 0.185, short ? 0.14 : 0.3, 8, 14),
+      new THREE.CapsuleGeometry(short ? 0.17 : 0.185, short ? 0.1 : 0.3, 8, 14),
       mat,
-      sign * (short ? 0.72 : 0.74),
-      short ? 0.7 : 0.62,
+      sign * (short ? 0.7 : 0.74),
+      short ? 0.68 : 0.62,
       0.03,
       0,
       0,
@@ -786,6 +899,8 @@ function buildCostume(
   costume: CharacterCustomization['costume'],
   costumeColor: string,
   textures: PlushTextureSet,
+  bodyColor: string,
+  spritelingId: string,
 ): void {
   clearGroupAndDispose(costumeSlot);
 
@@ -803,25 +918,57 @@ function buildCostume(
   mats.push(goldMat, darkMat);
 
   if (costume === 'classic') {
-    // Cream tunic + rolled cowl scarf + hanging tail with gold pendant.
-    // Cowl/scarf keeps the character's elemental costume colour over
-    // the cream icon tunic, so each Spriteling stays recognisable.
+    // The character's own reference look: hood + body in its fur colour
+    // (hood cap and rim framing the cream face), elemental scarf with
+    // gold pendant where the reference wears one (Ignis, Terron,
+    // Voltix, Glacius with a snowflake, Umbra's dark wrap), and a
+    // belly patch for Aqualis (heart motif) and Naturia.
+    const furMat = plush(bodyColor);
     const cowlMat = plush(costumeColor);
     const stitchMat = plush('#c9a87c');
 
-    addPart(costumeSlot, makeGarmentGeometry(1.0), creamMat, 0, 0, 0, 0, 0, 0, 1, 1, 0.96);
-    addSleeves(costumeSlot, creamMat, undefined, true);
-    // Rolled cowl: two stacked tori around the neck.
-    addPart(costumeSlot, new THREE.TorusGeometry(0.56, 0.17, 14, 32), cowlMat, 0, 0.92, 0.03, Math.PI / 2, 0, 0, 1.05, 1, 0.9);
-    addPart(costumeSlot, new THREE.TorusGeometry(0.6, 0.13, 12, 32), cowlMat, 0, 0.8, 0.04, Math.PI / 2, 0, 0, 1.05, 1, 0.9);
-    // Hanging scarf tail on the chest with fringe + gold pendant medallion.
-    addPart(costumeSlot, new THREE.CapsuleGeometry(0.11, 0.3, 8, 12), cowlMat, 0.3, 0.6, 0.76, 0.12, -0.35, 0.08, 1, 1, 0.55);
-    for (let i = 0; i < 4; i++) {
-      addPart(costumeSlot, new THREE.BoxGeometry(0.028, 0.09, 0.02), stitchMat, 0.23 + i * 0.05, 0.38, 0.8, 0, -0.35, 0);
+    // Hood cap + rim around the face, same fur as the body.
+    addHood(costumeSlot, furMat, true);
+    // Body shell + short sleeves in fur colour, so the plush reads as
+    // one hooded body instead of a cream dress on every character.
+    addPart(costumeSlot, makeGarmentGeometry(1.0), furMat, 0, 0, 0, 0, 0, 0, 1, 1, 0.96);
+    addSleeves(costumeSlot, furMat, undefined, true);
+
+    const wearsScarf = ['ignis', 'terron', 'voltix', 'glacius', 'umbra'].includes(spritelingId);
+    if (wearsScarf) {
+      // Rolled scarf: two stacked tori around the neck.
+      addPart(costumeSlot, new THREE.TorusGeometry(0.56, 0.17, 14, 32), cowlMat, 0, 0.92, 0.03, Math.PI / 2, 0, 0, 1.05, 1, 0.9);
+      addPart(costumeSlot, new THREE.TorusGeometry(0.6, 0.13, 12, 32), cowlMat, 0, 0.8, 0.04, Math.PI / 2, 0, 0, 1.05, 1, 0.9);
+      if (spritelingId === 'glacius') {
+        // White snowflake pinned on the scarf front.
+        addSnowflake(costumeSlot, whiteMat, 0.3, 0.74, 0.84);
+        addPart(costumeSlot, new THREE.CapsuleGeometry(0.1, 0.26, 8, 12), cowlMat, -0.32, 0.58, 0.74, 0.12, 0.35, -0.08, 1, 1, 0.55);
+      } else if (spritelingId !== 'umbra') {
+        // Hanging scarf tail on the chest with fringe + gold pendant.
+        addPart(costumeSlot, new THREE.CapsuleGeometry(0.11, 0.3, 8, 12), cowlMat, 0.3, 0.6, 0.76, 0.12, -0.35, 0.08, 1, 1, 0.55);
+        for (let i = 0; i < 4; i++) {
+          addPart(costumeSlot, new THREE.BoxGeometry(0.028, 0.09, 0.02), stitchMat, 0.23 + i * 0.05, 0.38, 0.8, 0, -0.35, 0);
+        }
+        addPart(costumeSlot, new THREE.CapsuleGeometry(0.035, 0.16, 6, 8), cowlMat, 0.3, 0.86, 0.72, 0.5, 0, 0.15);
+        addGoldClasp(costumeSlot, goldMat, 0.3, 0.68, 0.84);
+      }
     }
-    addPart(costumeSlot, new THREE.CapsuleGeometry(0.035, 0.16, 6, 8), cowlMat, 0.3, 0.86, 0.72, 0.5, 0, 0.15);
-    addGoldClasp(costumeSlot, goldMat, 0.3, 0.68, 0.84);
-    addHemStitches(costumeSlot, stitchMat, 0.27);
+
+    if (spritelingId === 'aqualis' || spritelingId === 'naturia') {
+      // Soft belly patch hugging the garment front.
+      const bellyMat = plush(spritelingId === 'aqualis' ? '#cdeaff' : '#faf2e1');
+      addPart(costumeSlot, new THREE.SphereGeometry(0.42, 20, 16), bellyMat, 0, 0.48, 0.56, 0.12, 0, 0, 0.82, 1.0, 0.72);
+      if (spritelingId === 'aqualis') {
+        addFrontDecal(costumeSlot, makeHeartGeometry(0.15), plush('#8fd0f7'), 0, 0.52, 0);
+      }
+    }
+
+    if (spritelingId === 'terron') {
+      // Faint stone patches on the beige body.
+      const patchMat = plush('#96795a');
+      addPart(costumeSlot, new THREE.SphereGeometry(0.16, 12, 10), patchMat, -0.44, 0.44, 0.66, 0, -0.55, 0.3, 1, 0.75, 0.35);
+      addPart(costumeSlot, new THREE.SphereGeometry(0.12, 12, 10), patchMat, 0.48, 0.62, 0.62, 0, 0.6, -0.2, 1, 0.8, 0.35);
+    }
   } else if (costume === 'fox_hoodie') {
     // Red fox hood (pointed ears, cream inner, paw motif) + capelet
     // with gold clasp and cream paw tips at the hem.
@@ -1109,7 +1256,7 @@ function buildHeadwear(
 ): void {
   clearGroupAndDispose(headwearSlot);
   // Hoods/helm sit higher than the bare head; lift headwear clear of them.
-  headwearSlot.position.y = HOODED_COSTUMES.has(costume) ? 0.17 : 0;
+  headwearSlot.position.y = HOODED_COSTUMES.has(costume) || costume === 'classic' ? 0.17 : 0;
   if (headwear === 'none') return;
 
   const goldMat = new THREE.MeshStandardMaterial({
@@ -1176,7 +1323,7 @@ function buildHeadwear(
     innerMat.dispose();
   } else if (headwear === 'winter_hood') {
     const puffMat = makePlushMaterial('#f7f9fc', textures);
-    const puffX = HOODED_COSTUMES.has(costume) ? 0.74 : 0.58;
+    const puffX = HOODED_COSTUMES.has(costume) || costume === 'classic' ? 0.74 : 0.58;
     [-puffX, puffX].forEach((x) => {
       const puff = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), puffMat.clone()));
       puff.position.set(x, 1.24, 0.12);
@@ -1239,7 +1386,7 @@ function buildAccessory(
     accessorySlot.add(bridge);
     frameMat.dispose();
   } else if (accessory === 'headphones') {
-    const cupX = HOODED_COSTUMES.has(costume) ? 0.85 : 0.71;
+    const cupX = HOODED_COSTUMES.has(costume) || costume === 'classic' ? 0.85 : 0.71;
     const band = markOwned(new THREE.Mesh(new THREE.TorusGeometry(cupX, 0.065, 12, 28, Math.PI), mainMat.clone()));
     band.position.set(0, 1.24, 0.02);
     [-cupX, cupX].forEach((x) => {
@@ -1356,8 +1503,8 @@ export function buildModularPlushRig(
   cheeksSlot.position.set(0, 1.07, 0.652);
   leftArmSlot.position.set(-0.62, 0.74, 0.04);
   rightArmSlot.position.set(0.62, 0.74, 0.04);
-  leftLegSlot.position.set(-0.24, 0.21, 0.04);
-  rightLegSlot.position.set(0.24, 0.21, 0.04);
+  leftLegSlot.position.set(-0.26, 0.21, 0.1);
+  rightLegSlot.position.set(0.26, 0.21, 0.1);
 
   bodyGroup.add(
     bodySlot,
@@ -1445,7 +1592,7 @@ export function buildModularPlushRig(
       const cheekMat = new THREE.MeshBasicMaterial({
         map: plushTextures.cheekBlush,
         transparent: true,
-        opacity: 0.86,
+        opacity: 0.72,
         depthWrite: false,
       });
       [-0.295, 0.295].forEach((cx) => {
@@ -1482,13 +1629,13 @@ export function buildModularPlushRig(
 
       const legGeo = new THREE.SphereGeometry(0.215, 16, 12);
       const lLeg = markOwned(new THREE.Mesh(legGeo, bodyMat.clone()));
-      lLeg.scale.set(0.96, 0.88, 1.18);
+      lLeg.scale.set(0.98, 0.86, 1.3);
       lLeg.position.set(0, -0.05, 0.05);
       lLeg.castShadow = true;
       leftLegSlot.add(lLeg);
 
       const rLeg = markOwned(new THREE.Mesh(legGeo.clone(), bodyMat.clone()));
-      rLeg.scale.set(0.96, 0.88, 1.18);
+      rLeg.scale.set(0.98, 0.86, 1.3);
       rLeg.position.set(0, -0.05, 0.05);
       rLeg.castShadow = true;
       rightLegSlot.add(rLeg);
@@ -1509,7 +1656,7 @@ export function buildModularPlushRig(
       // eyes and the helm replace them, as in the icons); the tail and
       // face stay. Classic's cowl replaces the scarf accessory.
       earsSlot.visible = !HOODED_COSTUMES.has(cfg.costume);
-      buildCostume(costumeSlot, cfg.costume, cfg.costumeColor, plushTextures);
+      buildCostume(costumeSlot, cfg.costume, cfg.costumeColor, plushTextures, cfg.bodyColor, id);
       buildHeadwear(headwearSlot, cfg.headwear, cfg.accessoryColor, plushTextures, cfg.costume);
       const effectiveAccessory =
         cfg.accessory === 'scarf' ? 'none' : cfg.accessory;

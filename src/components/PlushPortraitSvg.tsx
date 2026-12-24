@@ -13,11 +13,14 @@ interface PlushPortraitSvgProps {
 }
 
 /**
- * Mini plush portrait. Costume layers mirror the Nano Banana costume
- * icons (and the 3D rig): cream classic tunic + cowl + pendant, red fox
- * hood capelet, pink/blue star pajamas, purple wizard robe with gold
- * trim, steel knight helm + red cape, frog hood poncho, blue parka.
- * Hooded/helm costumes cover the elemental ears, like the 3D model.
+ * Mini plush portrait. Characters mirror the reference strip and the
+ * 3D rig: hood + body in fur colour framing a big cream face, twin
+ * flame ears (Ignis), droplet fin (Aqualis), sprout (Terron),
+ * lightning ears (Voltix), green leaves (Zephyra), ice tuft
+ * (Glacius), antlers (Naturia), small dark horns (Umbra); classic
+ * wears the elemental scarf + pendant or belly patch from the
+ * reference. Other costumes mirror the Nano Banana costume icons;
+ * hooded/helm costumes cover the elemental ears, like the 3D model.
  */
 export function PlushPortraitSvg({
   spritelingId,
@@ -47,51 +50,51 @@ export function PlushPortraitSvg({
   return (
   <svg viewBox="0 0 80 80" className={className} aria-hidden="true" fill="none">
     {!hooded && earStyle === 'flame' && (<>
-        <path d="M22 28 C16 14, 24 8, 29 19 C31 12, 37 14, 34 25 Z" fill="#ff621a" stroke="#422217" strokeWidth="1.4" />
-        <path d="M24 25 C22 18, 26 16, 29 22 Z" fill="#ffd252" />
-        <path d="M58 28 C64 14, 56 8, 51 19 C49 12, 43 14, 46 25 Z" fill="#ff621a" stroke="#422217" strokeWidth="1.4" />
-        <path d="M56 25 C58 18, 54 16, 51 22 Z" fill="#ffd252" />
+        <path d="M21 30 C13 12, 22 3, 29 16 C30 8, 38 10, 35 26 Z" fill="#ff621a" stroke="#422217" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M23 26 C20 16, 25 11, 29 20 Z" fill="#ffd252" />
+        <path d="M59 30 C67 12, 58 3, 51 16 C50 8, 42 10, 45 26 Z" fill="#ff621a" stroke="#422217" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M57 26 C60 16, 55 11, 51 20 Z" fill="#ffd252" />
       </>)}
     {!hooded && earStyle === 'drop' && (<>
-        <path d="M24 24 C18 14, 24 10, 31 20 Z" fill={body} stroke="#22364d" strokeWidth="1.4" />
-        <path d="M56 24 C62 14, 56 10, 49 20 Z" fill={body} stroke="#22364d" strokeWidth="1.4" />
+        <path d="M40 4 C46 13, 48 18, 44.5 22.5 C41.5 26, 36.5 25, 35 21 C33.5 16, 36 10, 40 4 Z" fill="#7fc4f5" stroke="#22364d" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M39 10 C42 15, 42.5 18, 40.5 20.5 C38.5 22, 36.5 20.5, 36.5 17.5 C36.5 14.5, 37.5 12, 39 10 Z" fill="#cdeaff" />
+        <path d="M21 34 C14 30, 13 24, 18 21 C21 25, 22 30, 21 34 Z" fill={body} stroke="#22364d" strokeWidth="1.3" strokeLinejoin="round" />
+        <path d="M59 34 C66 30, 67 24, 62 21 C59 25, 58 30, 59 34 Z" fill={body} stroke="#22364d" strokeWidth="1.3" strokeLinejoin="round" />
       </>)}
     {!hooded && earStyle === 'leaf_tuft' && (<>
-        <circle cx="24" cy="24" r="6" fill={body} stroke="#36281c" strokeWidth="1.4" />
-        <circle cx="56" cy="24" r="6" fill={body} stroke="#36281c" strokeWidth="1.4" />
-        <path d="M40 18 Q33 8, 28 15 Q34 18, 40 18 Z" fill="#5fb84e" />
-        <path d="M40 18 Q47 8, 52 15 Q46 18, 40 18 Z" fill="#78d166" />
+        <path d="M40 20 L40 12" stroke="#4c8f43" strokeWidth="2.4" strokeLinecap="round" />
+        <path d="M40 13 Q31 4, 25 10 Q31 16, 40 13 Z" fill="#5fb84e" stroke="#2e4d24" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M40 13 Q49 4, 55 10 Q49 16, 40 13 Z" fill="#78d166" stroke="#2e4d24" strokeWidth="1.2" strokeLinejoin="round" />
       </>)}
     {!hooded && earStyle === 'lightning' && (<>
-        <path d="M23 26 L16 10 L29 19 Z" fill="#ffe054" stroke="#4d3d14" strokeWidth="1.4" />
-        <path d="M57 26 L65 8 L51 19 Z" fill="#ffe054" stroke="#4d3d14" strokeWidth="1.4" />
+        <path d="M30 4 L16 24 L24 24 L19 38 L36 17 L27 17 Z" fill="#ffd83e" stroke="#4d3d14" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M50 4 L64 24 L56 24 L61 38 L44 17 L53 17 Z" fill="#ffd83e" stroke="#4d3d14" strokeWidth="1.4" strokeLinejoin="round" />
       </>)}
     {!hooded && earStyle === 'feather' && (<>
-        <ellipse cx="22" cy="24" rx="5.5" ry="9" transform="rotate(-24 22 24)" fill={body} stroke="#34423b" strokeWidth="1.2" />
-        <ellipse cx="58" cy="24" rx="5.5" ry="9" transform="rotate(24 58 24)" fill={body} stroke="#34423b" strokeWidth="1.2" />
-        <path d="M40 17 Q46 7, 50 15 Q44 19, 40 17 Z" fill="#7bd48d" />
+        <path d="M38 20 Q28 6, 20 10 Q24 22, 38 20 Z" fill="#4da843" stroke="#2e4d24" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M42 20 Q52 6, 60 10 Q56 22, 42 20 Z" fill="#6fc45e" stroke="#2e4d24" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M40 19 Q38 8, 44 4 Q48 13, 40 19 Z" fill="#5fb84e" stroke="#2e4d24" strokeWidth="1.2" strokeLinejoin="round" />
       </>)}
     {!hooded && earStyle === 'polar' && (<>
-        <circle cx="23" cy="22" r="7" fill={body} stroke="#2e4866" strokeWidth="1.4" />
-        <circle cx="57" cy="22" r="7" fill={body} stroke="#2e4866" strokeWidth="1.4" />
+        <path d="M40 3 L46 20 L34 20 Z" fill="#9fd8f7" stroke="#2e4866" strokeWidth="1.3" strokeLinejoin="round" />
+        <path d="M31 9 L36 21 L26 20 Z" fill="#cdeaff" stroke="#2e4866" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M49 9 L54 20 L44 21 Z" fill="#f4f9ff" stroke="#2e4866" strokeWidth="1.2" strokeLinejoin="round" />
       </>)}
     {!hooded && earStyle === 'antler' && (<>
-        <path d="M26 24 L20 11 M23 18 L16 16" stroke="#855a38" strokeWidth="3" strokeLinecap="round" />
-        <path d="M54 24 L60 11 M57 18 L64 16" stroke="#855a38" strokeWidth="3" strokeLinecap="round" />
-        <circle cx="16" cy="15" r="3" fill="#ffd966" />
-        <circle cx="64" cy="15" r="3" fill="#ffd966" />
+        <path d="M27 25 L21 9 M24.5 18 L16 15 M25.5 13 L19 8" stroke="#8a5f3a" strokeWidth="3.6" strokeLinecap="round" />
+        <path d="M53 25 L59 9 M55.5 18 L64 15 M54.5 13 L61 8" stroke="#8a5f3a" strokeWidth="3.6" strokeLinecap="round" />
       </>)}
     {!hooded && earStyle === 'umbra_horn' && (<>
-        <path d="M23 26 L18 11 L32 20 Z" fill="#8f54e6" stroke="#211238" strokeWidth="1.4" />
-        <path d="M57 26 L62 11 L48 20 Z" fill="#8f54e6" stroke="#211238" strokeWidth="1.4" />
+        <path d="M24 27 L20 13 L33 21 Z" fill="#6b45a8" stroke="#211238" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M56 27 L60 13 L47 21 Z" fill="#6b45a8" stroke="#211238" strokeWidth="1.4" strokeLinejoin="round" />
       </>)}
     <path d="M20 42 C20 22, 60 22, 60 42 L61 61 C61 69, 54 71, 47 71 L45 65 L35 65 L33 71 C26 71, 19 69, 19 61 Z" fill={body} stroke="#272133" strokeWidth="2.4" strokeLinejoin="round" />
 
     {/* Costume shell behind the face */}
     {costume === 'classic' && (<>
-        <ellipse cx="16.5" cy="53" rx="5" ry="7.5" transform="rotate(18 16.5 53)" fill="#f6ead2" stroke={ink} strokeWidth="2" />
-        <ellipse cx="63.5" cy="53" rx="5" ry="7.5" transform="rotate(-18 63.5 53)" fill="#f6ead2" stroke={ink} strokeWidth="2" />
-        <path d="M19 50 Q40 58.5 61 50 L61 61 C61 69 54 71 47 71 L45 65 L35 65 L33 71 C26 71 19 69 19 61 Z" fill="#f6ead2" stroke={ink} strokeWidth="2" strokeLinejoin="round" />
+        <ellipse cx="16.5" cy="53" rx="5" ry="7.5" transform="rotate(18 16.5 53)" fill={body} stroke={ink} strokeWidth="2" />
+        <ellipse cx="63.5" cy="53" rx="5" ry="7.5" transform="rotate(-18 63.5 53)" fill={body} stroke={ink} strokeWidth="2" />
+        <path d="M19 50 Q40 58.5 61 50 L61 61 C61 69 54 71 47 71 L45 65 L35 65 L33 71 C26 71 19 69 19 61 Z" fill={body} stroke={ink} strokeWidth="2" strokeLinejoin="round" />
       </>)}
     {costume === 'fox_hoodie' && (<>
         <path d="M23 27 L17.5 7 L35 19.5 Z" fill={accent} stroke={ink} strokeWidth="2.2" strokeLinejoin="round" />
@@ -139,29 +142,50 @@ export function PlushPortraitSvg({
       </>)}
 
     {/* Face */}
-    <ellipse cx="40" cy="40" rx="16.5" ry="13.5" fill={face} />
+    <ellipse cx="40" cy="40" rx="15.5" ry="15" fill={face} />
+    {costume === 'classic' && (
+      <ellipse cx="40" cy="40" rx="18.5" ry="17.5" fill="none" stroke={body} strokeWidth="4.6" />
+    )}
     <ellipse cx="29" cy="43.5" rx="4" ry="2.6" fill="#ff9fb2" opacity="0.65" />
     <ellipse cx="51" cy="43.5" rx="4" ry="2.6" fill="#ff9fb2" opacity="0.65" />
     {expression === 'sleepy' ? (<>
         <path d="M29 38.5 Q32 41, 35 38.5" stroke={eyes} strokeWidth="2.2" strokeLinecap="round" />
         <path d="M45 38.5 Q48 41, 51 38.5" stroke={eyes} strokeWidth="2.2" strokeLinecap="round" />
       </>) : (<>
-        <circle cx="32.5" cy="38.5" r={expression === 'surprised' ? 3.8 : 3.2} fill={eyes} />
+        <circle cx="32.5" cy="38.5" r={expression === 'surprised' ? 3.4 : 2.7} fill={eyes} />
         <circle cx="33.5" cy="37.3" r="1.05" fill="#ffffff" />
-        <circle cx="47.5" cy="38.5" r={expression === 'surprised' ? 3.8 : 3.2} fill={eyes} />
+        <circle cx="47.5" cy="38.5" r={expression === 'surprised' ? 3.4 : 2.7} fill={eyes} />
         <circle cx="48.5" cy="37.3" r="1.05" fill="#ffffff" />
       </>)}
     {expression === 'surprised' ? (<circle cx="40" cy="43.5" r="2.2" stroke={eyes} strokeWidth="1.6" />) : expression === 'sad' ? (<path d="M36.5 45 Q40 42.5, 43.5 45" stroke={eyes} strokeWidth="1.8" strokeLinecap="round" />) : (<path d="M36.5 42.5 Q40 45.8, 43.5 42.5" stroke={eyes} strokeWidth="1.8" strokeLinecap="round" />)}
 
     {/* Costume details over the face / chest */}
     {costume === 'classic' && (<>
-        <ellipse cx="40" cy="54" rx="19" ry="7" fill={accent} stroke={ink} strokeWidth="2" />
-        <path d="M23 52.5 Q40 58.5 57 52.5" fill="none" stroke="#ffffff" strokeWidth="1.6" strokeDasharray="2.4 2.2" opacity="0.6" strokeLinecap="round" />
-        <path d="M47 56.5 h7.5 v10.5 h-7.5 Z" fill={accent} stroke={ink} strokeWidth="1.8" strokeLinejoin="round" />
-        <path d="M48.2 64.5 v2.2 M50.7 64.5 v2.2 M53.2 64.5 v2.2" stroke="#c9a87c" strokeWidth="1.4" strokeLinecap="round" />
-        <circle cx="50.7" cy="60.5" r="4" fill="#f2bc45" stroke="#8a5a10" strokeWidth="1.6" />
-        <circle cx="50.7" cy="60.5" r="1.6" fill="#ffe98a" />
-        <path d="M24 67.5 Q40 71 56 67.5" fill="none" stroke="#c9a87c" strokeWidth="1.5" strokeDasharray="2.6 2.2" strokeLinecap="round" />
+        {(spritelingId === 'aqualis' || spritelingId === 'naturia') && (<>
+          <ellipse cx="40" cy="61" rx="11.5" ry="9.5" fill={spritelingId === 'aqualis' ? '#cdeaff' : '#faf2e1'} />
+          {spritelingId === 'aqualis' && (
+            <path d="M40 66.5 C33 60.5, 34.5 54.5, 38 54.5 C39.5 54.5, 40 55.8, 40 56.8 C40 55.8, 40.5 54.5, 42 54.5 C45.5 54.5, 47 60.5, 40 66.5 Z" fill="#8fd0f7" />
+          )}
+        </>)}
+        {spritelingId === 'terron' && (<>
+          <ellipse cx="27" cy="63" rx="4.6" ry="3.4" transform="rotate(-18 27 63)" fill="#96795a" opacity="0.75" />
+          <ellipse cx="54" cy="59" rx="3.6" ry="2.8" transform="rotate(14 54 59)" fill="#96795a" opacity="0.75" />
+        </>)}
+        {['ignis', 'terron', 'voltix', 'glacius', 'umbra'].includes(spritelingId) && (<>
+          <ellipse cx="40" cy="54" rx="19" ry="7" fill={accent} stroke={ink} strokeWidth="2" />
+          <path d="M23 52.5 Q40 58.5 57 52.5" fill="none" stroke="#ffffff" strokeWidth="1.6" strokeDasharray="2.4 2.2" opacity="0.6" strokeLinecap="round" />
+        </>)}
+        {['ignis', 'terron', 'voltix'].includes(spritelingId) && (<>
+          <path d="M47 56.5 h7.5 v10.5 h-7.5 Z" fill={accent} stroke={ink} strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M48.2 64.5 v2.2 M50.7 64.5 v2.2 M53.2 64.5 v2.2" stroke="#c9a87c" strokeWidth="1.4" strokeLinecap="round" />
+          <circle cx="50.7" cy="60.5" r="4" fill="#f2bc45" stroke="#8a5a10" strokeWidth="1.6" />
+          <circle cx="50.7" cy="60.5" r="1.6" fill="#ffe98a" />
+        </>)}
+        {spritelingId === 'glacius' && (<>
+          <path d="M28 56.5 h8.5 v9 h-8.5 Z" fill={accent} stroke={ink} strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M50.7 53.5 v9 M46.8 55.8 l7.8 4.4 M54.6 55.8 l-7.8 4.4" stroke="#ffffff" strokeWidth="1.9" strokeLinecap="round" />
+          <circle cx="50.7" cy="58" r="1.5" fill="#ffffff" />
+        </>)}
       </>)}
     {costume === 'fox_hoodie' && (<>
         <ellipse cx="40" cy="40" rx="19.5" ry="16.5" fill="none" stroke="#8f1f1a" strokeWidth="1.6" strokeDasharray="2.6 2.2" opacity="0.7" />

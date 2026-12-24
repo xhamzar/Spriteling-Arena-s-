@@ -77,7 +77,7 @@ export interface CatalogItem<T extends string> {
 }
 
 export const COSTUME_CATALOG: CatalogItem<CostumeId>[] = [
-  { id: 'classic', name: 'Classic', description: 'Cream tunic, cowl scarf & gold pendant', accentHex: '#f5e4cb', rarity: 'Common' },
+  { id: 'classic', name: 'Classic', description: 'Signature hood, elemental scarf & gold pendant', accentHex: '#f5e4cb', rarity: 'Common' },
   { id: 'fox_hoodie', name: 'Fox Hoodie', description: 'Red fox hood capelet with paw tips', accentHex: '#d83a32', rarity: 'Epic' },
   { id: 'pajamas', name: 'Pajamas', description: 'Pink & blue star-print sleep onesie', accentHex: '#8fc7f2', rarity: 'Common' },
   { id: 'wizard_robe', name: 'Wizard Robe', description: 'Purple robe, gold trim, moons & stars', accentHex: '#5b2ea6', rarity: 'Epic' },
