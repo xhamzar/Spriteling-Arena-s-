@@ -154,7 +154,7 @@
 }
 
 .animate-skill-flash {
-  animation: skillImpactFlash 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: skillImpactFlash 0.13s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-skill-speedlines {

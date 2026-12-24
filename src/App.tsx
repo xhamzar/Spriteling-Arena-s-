@@ -22,6 +22,7 @@ import {
   savePersistentRecords,
   saveRunSnapshot,
 } from './game/saveSystem';
+import { getSignatureSkill } from './game/data/skillData';
 import { GameRenderer } from './game/scene/gameRenderer';
 import {
   GamePhase,
@@ -166,7 +167,20 @@ export default function App() {
       // Advance briefly so wave 10 Boss spawns before triggering the signature Ultimate
       for (let i = 0; i < 42; i++) engine.fixedStep(1 / 60);
       engine.triggerPlayerSkill(true);
-      if (params.get('burst') === '1') {
+      const vfxStep = Number(params.get('vfxstep'));
+      if (Number.isFinite(vfxStep) && params.has('vfxstep')) {
+        // Dev probe: vfxstep = seconds from windup start; freeze that frame
+        // so each ultimate can be screenshotted at windup/impact/residue.
+        const windup = getSignatureSkill(params.get('char') || 'ignis').windupDuration;
+        // Interleave engine + VFX steps so impact pieces age from detonation,
+        // not from windup start. Engine stops shortly after impact settles.
+        const totalSteps = Math.round(Math.max(0, vfxStep) * 60);
+        const engineCap = Math.round((windup + 0.35) * 60);
+        for (let i = 0; i < totalSteps; i++) {
+          if (i < engineCap) engine.fixedStep(1 / 60);
+          renderer.advanceVfxForProbe(1 / 60, i === totalSteps - 1);
+        }
+      } else if (params.get('burst') === '1') {
         for (let i = 0; i < 28; i++) engine.fixedStep(1 / 60);
       }
       renderer.syncNow();

@@ -91,6 +91,7 @@ export class GameRenderer {
 
   private frameId = 0;
   private disposed = false;
+  private probeFrozen = false;
   private lastTimestamp = 0;
   private hudThrottleTimer = 0;
   private lastPhase: GamePhase | null = null;
@@ -449,59 +450,81 @@ export class GameRenderer {
         const primary = event.primaryColor ?? elemHex;
         const secondary = event.secondaryColor ?? 0xffffff;
         const dur = event.duration ?? 0.42;
+        const style = (event.vfxStyle ?? 'meteor') as
+          | 'meteor' | 'vortex' | 'quake' | 'lightning'
+          | 'cyclone' | 'nova' | 'bloom' | 'eclipse';
         const player = this.engine.getPrimaryPlayer();
-        this.skillVfx.spawnChargeRune(
-          x,
-          z,
-          event.radius ?? 4.8,
-          primary,
-          secondary,
-          dur,
-          event.vfxStyle === 'meteor',
-        );
-        // Arcane power aura spinning directly beneath the casting Spriteling
+        // Per-element telegraph: the ultimate's own silhouette forming
+        this.skillVfx.spawnUltimateWindup(x, z, event.radius ?? 4.8, primary, secondary, style, dur);
         if (player) {
-          this.skillVfx.spawnRuneCircle(player.x, player.z, 2.2, primary, dur + 0.18, 4.2, 0.5, 1.15, 0.095);
-          this.triggerImpactLight(player.x, player.z, primary, 11);
+          this.skillVfx.spawnStarFlare(player.x, 1.0, player.z, primary, 2.0, dur + 0.1, 0.55, true);
+          if (style !== 'eclipse' && style !== 'bloom') {
+            this.triggerImpactLight(player.x, player.z, primary, 6);
+          }
         }
-        this.skyMoodTimer = Math.max(this.skyMoodTimer, dur + 0.45);
-        // Dramatic camera PUSH IN on the caster while charging!
-        this.cameraZoomTarget = -4.2;
+        // Only Umbra drains the light; other ultimates keep the arena bright
+        if (style === 'eclipse') {
+          this.skyMoodTimer = Math.max(this.skyMoodTimer, dur + 1.15);
+        }
+        // Gentle camera push-in while charging (player stays readable)
+        this.cameraZoomTarget = -2.1;
         this.cameraZoomHoldTimer = dur + 0.08;
-        this.cameraFocusX = player ? player.x * 0.65 + x * 0.35 : x;
-        this.cameraFocusZ = player ? player.z * 0.65 + z * 0.35 : z;
-        this.cameraFocusWeight = 0.72;
-        this.trauma = Math.min(1, this.trauma + 0.35);
+        this.cameraFocusX = player ? player.x * 0.45 + x * 0.55 : x;
+        this.cameraFocusZ = player ? player.z * 0.45 + z * 0.55 : z;
+        this.cameraFocusWeight = 0.7;
+        this.trauma = Math.min(1, this.trauma + 0.1);
         break;
       }
       case 'skill_cast': {
         const primary = event.primaryColor ?? elemHex;
         const secondary = event.secondaryColor ?? 0xffffff;
         const radius = event.radius ?? 4.8;
+        const style = event.vfxStyle ?? 'meteor';
         this.sound.playHit(true, false);
         this.sound.playFireCast(true);
-        this.skillVfx.triggerUltimateBurst(
-          x,
-          z,
-          radius,
-          primary,
-          secondary,
-          event.vfxStyle ?? 'meteor',
-        );
-        this.particlePool.spawnBurst(x, 1.0, z, 44, primary, 8.2, 1.55, 5.2);
-        this.particlePool.spawnBurst(x, 1.35, z, 28, secondary, 6.4, 1.25, 2.2);
-        this.triggerImpactLight(x, z, primary, 24);
-        this.skyMoodTimer = Math.max(this.skyMoodTimer, 0.62);
-        // Dramatic camera PUNCH BACK wide to frame the giant shockwave + earth-shaking rumble!
-        this.cameraZoomTarget = 2.6;
-        this.cameraZoomHoldTimer = 0.32;
-        this.cameraFocusX = x * 0.7;
-        this.cameraFocusZ = z * 0.7;
-        this.cameraFocusWeight = 0.62;
-        this.cameraRoll = (Math.random() > 0.5 ? 1 : -1) * 0.036;
-        this.trauma = 1.0;
-        const hexStr = `#${new THREE.Color(primary).getHexString()}`;
-        this.callbacks.onImpactFlash?.(hexStr, 1.0);
+        this.skillVfx.triggerUltimateBurst(x, z, radius, primary, secondary, style);
+        // Particle budget per ultimate stays <= ~30 total (pool + sprites).
+        // Motion language differs: embers/chips burst, droplets fling up,
+        // pollen drifts up slowly, stars get sucked inward (handled in VFX).
+        const particlePlan: Record<string, { n: number; speed: number; scale: number; gravity: number }> = {
+          meteor: { n: 20, speed: 6.4, scale: 1.25, gravity: 6.5 },
+          vortex: { n: 16, speed: 4.6, scale: 1.05, gravity: 3.2 },
+          quake: { n: 18, speed: 5.2, scale: 1.2, gravity: 9.5 },
+          lightning: { n: 14, speed: 6.8, scale: 0.95, gravity: 7.5 },
+          cyclone: { n: 14, speed: 4.2, scale: 1.0, gravity: 1.6 },
+          nova: { n: 14, speed: 4.8, scale: 1.05, gravity: 5.5 },
+          bloom: { n: 12, speed: 2.2, scale: 0.95, gravity: -2.4 },
+          eclipse: { n: 8, speed: 2.6, scale: 0.95, gravity: -1.2 },
+        };
+        const plan = particlePlan[style] ?? particlePlan.meteor;
+        this.particlePool.spawnBurst(x, 1.0, z, plan.n, primary, plan.speed, plan.scale, plan.gravity);
+        this.particlePool.spawnBurst(x, 1.3, z, Math.round(plan.n * 0.45), secondary, plan.speed * 0.72, plan.scale * 0.85, plan.gravity);
+        // Reuse the single existing impact light; Umbra dims instead
+        if (style === 'eclipse') {
+          this.skyMoodTimer = Math.max(this.skyMoodTimer, 1.05);
+        } else if (style !== 'bloom') {
+          this.triggerImpactLight(x, z, primary, style === 'lightning' ? 15 : 11);
+        } else {
+          this.triggerImpactLight(x, z, 0xffe9a8, 5);
+        }
+        this.cameraZoomTarget = 1.5;
+        this.cameraZoomHoldTimer = 0.3;
+        this.cameraFocusX = x * 0.82;
+        this.cameraFocusZ = z * 0.82;
+        this.cameraFocusWeight = 0.72;
+        // One small shake kick, direction/magnitude per element (<= ~3px).
+        // Bloom/eclipse/vortex/cyclone sway or stay still instead.
+        const shakePlan: Record<string, number> = {
+          meteor: 0.34, quake: 0.36, lightning: 0.3, nova: 0.14,
+          vortex: 0.08, cyclone: 0.08, bloom: 0.0, eclipse: 0.0,
+        };
+        this.trauma = Math.max(this.trauma, shakePlan[style] ?? 0.2);
+        this.cameraRoll = style === 'meteor' ? -0.014 : style === 'quake' ? 0.01 : 0;
+        // Screen flash only for Ignis/Voltix/Glacius, capped ~0.18 opacity
+        if (style === 'meteor' || style === 'lightning' || style === 'nova') {
+          const flashColor = style === 'nova' ? '#dff4ff' : `#${new THREE.Color(primary).getHexString()}`;
+          this.callbacks.onImpactFlash?.(flashColor, style === 'lightning' ? 0.32 : 0.29);
+        }
         break;
       }
       case 'level_up': {
@@ -519,7 +542,7 @@ export class GameRenderer {
       case 'boss_spawned':
         this.sound.playWaveClear();
         this.skillVfx.triggerUltimateBurst(x, z, 4.4, 0xff5eb4, 0xffca4a, 'eclipse');
-        this.particlePool.spawnBurst(x, 1.3, z, 36, 0xff5eb4, 6.8, 1.5, 3.0);
+        this.particlePool.spawnBurst(x, 1.3, z, 20, 0xff5eb4, 5.4, 1.25, 3.0);
         this.triggerImpactLight(x, z, 0xff5eb4, 22);
         this.skyMoodTimer = Math.max(this.skyMoodTimer, 0.85);
         this.cameraZoomTarget = -2.8;
@@ -527,31 +550,29 @@ export class GameRenderer {
         this.cameraFocusX = x * 0.72;
         this.cameraFocusZ = z * 0.72;
         this.cameraFocusWeight = 0.68;
-        this.trauma = 0.78;
-        this.callbacks.onImpactFlash?.('#ff5eb4', 0.65);
+        this.trauma = 0.3;
         break;
       case 'boss_phase_changed':
         this.sound.playEnemyWindup();
         this.skillVfx.triggerUltimateBurst(x, z, 4.8, 0xffca4a, 0xff4c98, 'eclipse');
-        this.particlePool.spawnBurst(x, 1.4, z, 34, 0xffca4a, 7.0, 1.4, 2.0);
+        this.particlePool.spawnBurst(x, 1.4, z, 20, 0xffca4a, 5.6, 1.25, 2.0);
         this.triggerImpactLight(x, z, 0xffca4a, 22);
         this.skyMoodTimer = Math.max(this.skyMoodTimer, 0.68);
         this.cameraZoomTarget = 2.2;
         this.cameraZoomHoldTimer = 0.35;
         this.cameraRoll = (Math.random() > 0.5 ? 1 : -1) * 0.03;
-        this.trauma = 0.85;
-        this.callbacks.onImpactFlash?.('#ffca4a', 0.75);
+        this.trauma = 0.32;
         break;
       case 'boss_slam':
         this.sound.playHit(true, false);
         this.skillVfx.triggerUltimateBurst(x, z, event.radius ?? 3.8, 0xff4c98, 0xffca4a, 'quake');
-        this.particlePool.spawnBurst(x, 0.35, z, 34, 0xff4c98, 7.2, 1.32, 3.5);
+        this.particlePool.spawnBurst(x, 0.35, z, 20, 0xff4c98, 5.8, 1.2, 3.5);
         this.triggerImpactLight(x, z, 0xff4c98, 20);
         this.cameraZoomTarget = 2.4;
         this.cameraZoomHoldTimer = 0.3;
         this.cameraRoll = (Math.random() > 0.5 ? 1 : -1) * 0.032;
-        this.trauma = 0.96;
-        this.callbacks.onImpactFlash?.('#ff4c98', 0.82);
+        this.trauma = 0.36;
+        this.callbacks.onImpactFlash?.('#ff4c98', 0.29);
         break;
       case 'reward_applied':
         this.sound.playUiClick();
@@ -848,6 +869,17 @@ export class GameRenderer {
     }
   }
 
+  /** Dev probe: advance VFX/particles deterministically, then hold the frame. */
+  public advanceVfxForProbe(seconds: number, freeze = true): void {
+    const steps = Math.max(0, Math.round(seconds * 60));
+    for (let i = 0; i < steps; i++) {
+      this.skillVfx?.update(1 / 60);
+      this.particlePool?.update(1 / 60);
+    }
+    if (freeze) this.probeFrozen = true;
+    this.syncNow();
+  }
+
   public syncNow(): void {
     this.syncUnitRigs();
     this.projectilePool.sync(this.engine.getProjectiles(), this.engine.getSimTime());
@@ -896,15 +928,17 @@ export class GameRenderer {
     this.lastTimestamp = now;
 
     if (!this.contextLost && this.renderer) {
-      this.engine.update(rawDt);
+      if (!this.probeFrozen) this.engine.update(rawDt);
       const time = this.engine.getSimTime();
 
       this.arena.update(time);
       this.syncUnitRigs(rawDt);
       this.updateCustomEffectParticles(rawDt);
       this.projectilePool.sync(this.engine.getProjectiles(), time);
-      this.particlePool.update(rawDt);
-      this.skillVfx.update(rawDt);
+      if (!this.probeFrozen) {
+        this.particlePool.update(rawDt);
+        this.skillVfx.update(rawDt);
+      }
       this.updateCamera(rawDt, time);
 
       // Decay dynamic impact light & subtle dramatic sky dim for Ultimate/Boss moments
