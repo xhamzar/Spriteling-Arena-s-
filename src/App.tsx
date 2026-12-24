@@ -563,6 +563,13 @@ export default function App() {
           onPlay={handleOpenCustomization}
           onQuickStart={handleStartBattle}
           onContinueRun={handleContinueSavedRun}
+          selectedCharacterId={hud.selectedCharacterId}
+          customization={activeCustomization}
+          records={hud.records}
+          muted={hud.muted}
+          onToggleMute={handleToggleMute}
+          playerHp={hud.playerHp}
+          playerMaxHp={hud.playerMaxHp}
         />
       )}
 

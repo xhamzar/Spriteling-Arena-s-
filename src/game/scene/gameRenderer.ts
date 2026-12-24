@@ -339,7 +339,7 @@ export class GameRenderer {
       return base * this.previewZoom;
     }
     if (phase === GamePhase.MAIN_MENU) {
-      return aspect < 0.8 ? 22.0 : 17.6;
+      return aspect < 0.8 ? 10.6 : 8.8;
     }
     const base = aspect < 0.72 ? 23.0 : aspect < 1.0 ? 19.6 : 16.4;
     // Dynamic forward/backward camera punch clamped safely
@@ -694,8 +694,8 @@ export class GameRenderer {
 
     if (phase === GamePhase.MAIN_MENU) {
       const orbitAngle = Math.sin(time * 0.22) * 0.3 + Math.PI * 0.25;
-      _desiredCamPos.set(Math.sin(orbitAngle) * 19, 14.5, Math.cos(orbitAngle) * 19);
-      _desiredLook.set(0, 0.9, -0.3);
+      _desiredCamPos.set(Math.sin(orbitAngle) * 14, 8.6, Math.cos(orbitAngle) * 14);
+      _desiredLook.set(0, 0.95, -0.2);
     } else if (phase === GamePhase.CHARACTER_SELECT) {
       if (this.previewMode === 'ingame') {
         _desiredCamPos.set(14.5, 14.5, 14.5);
