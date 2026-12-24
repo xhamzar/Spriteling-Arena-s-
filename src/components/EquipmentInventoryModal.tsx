@@ -5,9 +5,9 @@ import {
 } from '../game/data/equipmentData';
 import { ELEMENT_COLORS } from '../game/data/synergyData';
 import type { EquipmentItem, EquipmentSlot, HudSnapshot } from '../game/types';
-import { CoinIconSvg, UiIcon, uiPalette, type UiIconName } from './Icons';
+import { UiIcon, uiPalette, type UiIconName } from './Icons';
 import { useDialogFocus } from './useDialogFocus';
-import { ItemPreviewSvg } from './ItemIcons';
+import { GameIcon, GoldCoinIcon, ItemPreviewSvg } from './ItemIcons';
 
 interface EquipmentInventoryModalProps {
   hud: HudSnapshot;
@@ -63,7 +63,7 @@ export function EquipmentInventoryModal({
             <UiIcon name="bag" className="w-6 h-6 text-[#ffd23e]" />
             <span className="ui-title text-lg">Gear</span>
           </span>
-          <span className="ui-chip" title="Gold"><CoinIconSvg className="w-4 h-4" />{hud.gold}</span>
+          <span className="ui-chip" title="Gold"><GoldCoinIcon className="w-[1.15rem] h-[1.15rem]" />{hud.gold}</span>
           <span className="ui-chip hidden sm:inline-flex" title="Attack"><UiIcon name="sword" className="w-3.5 h-3.5" />{hud.playerAttackDamage}</span>
           <span className="ui-chip hidden sm:inline-flex" title="Defense"><UiIcon name="shield" className="w-3.5 h-3.5" />{hud.playerDefense}</span>
           <span className="ui-chip hidden sm:inline-flex" title="Max HP"><UiIcon name="heart" className="w-3.5 h-3.5" />{hud.playerMaxHp}</span>
@@ -88,7 +88,9 @@ export function EquipmentInventoryModal({
                   style={{ borderColor: eq ? RARITY_COLORS[eq.rarity] : undefined, borderStyle: eq ? 'solid' : 'dashed' }}>
                   {eq ? (
                     <>
-                      <ItemPreviewSvg slot={slot} element={eq.element} className="w-9 h-9" />
+                      <GameIcon id={eq.templateId} className="w-10 h-10 sm:w-11 sm:h-11 rounded-[22%]"
+                        style={{ boxShadow: `0 0 0 2px ${RARITY_COLORS[eq.rarity]}` }}
+                        fallback={<ItemPreviewSvg slot={slot} element={eq.element} className="w-10 h-10" />} />
                       <span className="ui-num text-[10px] text-[#ffd23e]">Lv.{eq.level}</span>
                     </>
                   ) : (
@@ -104,7 +106,9 @@ export function EquipmentInventoryModal({
             <div className="ui-card !items-stretch !justify-start px-3 py-2.5 cursor-default"
               style={{ borderColor: `${RARITY_COLORS[selectedItem.rarity]}99` }}>
               <div className="flex items-center gap-3">
-                <ItemPreviewSvg slot={selectedItem.slot} element={selectedItem.element} className="w-12 h-12 shrink-0" />
+                <GameIcon id={selectedItem.templateId} className="w-14 h-14 sm:w-16 sm:h-16 rounded-[22%] shrink-0"
+                  style={{ boxShadow: `0 0 0 2px ${RARITY_COLORS[selectedItem.rarity]}, 0 5px 12px rgba(4,20,48,.45)` }}
+                  fallback={<ItemPreviewSvg slot={selectedItem.slot} element={selectedItem.element} className="w-14 h-14 shrink-0" />} />
                 <div className="min-w-0 flex-1 text-left">
                   <div className="flex items-baseline gap-1.5 min-w-0">
                     <span className="ui-title text-base truncate">{selectedItem.name}</span>
@@ -144,7 +148,7 @@ export function EquipmentInventoryModal({
                   <UiIcon name="upgrade" />
                   {selectedItem.level >= ECONOMY_CONFIG.maxEquipmentLevel
                     ? <UiIcon name="star" className="w-4 h-4" />
-                    : <><CoinIconSvg className="w-4 h-4" />{upgradeCost}</>}
+                    : <><GoldCoinIcon className="w-5 h-5" />{upgradeCost}</>}
                 </button>
                 <button type="button" onClick={() => onSell(selectedItem.id)} className="ui-btn px-3"
                   aria-label={`Sell ${selectedItem.name} for ${selectedItem.sellValue} gold`} title="Sell">
@@ -167,7 +171,9 @@ export function EquipmentInventoryModal({
                   className="ui-card py-1.5"
                   style={{ borderColor: isSel ? '#fff' : `${RARITY_COLORS[item.rarity]}77` }}>
                   {isEq && <span className="ui-check"><UiIcon name="check" /></span>}
-                  <ItemPreviewSvg slot={item.slot} element={item.element} className="w-9 h-9" />
+                  <GameIcon id={item.templateId} className="w-10 h-10 sm:w-11 sm:h-11 rounded-[22%]"
+                  style={{ boxShadow: `0 0 0 1.5px ${RARITY_COLORS[item.rarity]}88` }}
+                  fallback={<ItemPreviewSvg slot={item.slot} element={item.element} className="w-10 h-10" />} />
                   <span className="ui-num text-[10px] opacity-85">Lv.{item.level}</span>
                 </button>
               );

@@ -1,9 +1,9 @@
 import { formatModifierList, RARITY_COLORS } from '../game/data/equipmentData';
 import { ELEMENT_COLORS } from '../game/data/synergyData';
 import type { HudSnapshot } from '../game/types';
-import { CoinIconSvg, UiIcon, uiPalette } from './Icons';
+import { UiIcon, uiPalette } from './Icons';
 import { useDialogFocus } from './useDialogFocus';
-import { ItemPreviewSvg, SpecialItemSvg } from './ItemIcons';
+import { GameIcon, GoldCoinIcon, ItemPreviewSvg, SpecialItemSvg } from './ItemIcons';
 
 interface ShopModalProps {
   hud: HudSnapshot;
@@ -29,7 +29,7 @@ export function ShopModal({ hud, onBuyOffer, onReroll, onOpenInventory, onNextWa
             <span className="ui-chip"><UiIcon name="wave" className="w-3.5 h-3.5" />{hud.waveNumber + 1}</span>
           </span>
           <span className="ui-chip" title="Gold">
-            <CoinIconSvg className="w-4 h-4" />{hud.gold}
+            <GoldCoinIcon className="w-[1.15rem] h-[1.15rem]" />{hud.gold}
           </span>
           <button type="button" onClick={onOpenInventory} className="ui-btn"
             aria-label="Open gear" title="Gear">
@@ -46,7 +46,9 @@ export function ShopModal({ hud, onBuyOffer, onReroll, onOpenInventory, onNextWa
               return (
                 <div key={offer.id} className={`ui-card !flex-row !items-center !justify-start gap-3 px-3 py-2 cursor-default ${offer.purchased ? 'opacity-55' : ''}`}
                   style={{ borderColor: `${RARITY_COLORS[item.rarity]}88` }}>
-                  <ItemPreviewSvg slot={item.slot} element={item.element} className="w-11 h-11 shrink-0" />
+                  <GameIcon id={item.templateId} className="w-12 h-12 sm:w-14 sm:h-14 rounded-[22%] shrink-0"
+                    style={{ boxShadow: `0 0 0 2px ${RARITY_COLORS[item.rarity]}, 0 4px 10px rgba(4,20,48,.45)` }}
+                    fallback={<ItemPreviewSvg slot={item.slot} element={item.element} className="w-12 h-12 shrink-0" />} />
                   <div className="min-w-0 flex-1 text-left">
                     <div className="flex items-baseline gap-1.5 min-w-0">
                       <span className="ui-title text-sm truncate">{item.name}</span>
@@ -60,7 +62,7 @@ export function ShopModal({ hud, onBuyOffer, onReroll, onOpenInventory, onNextWa
                     aria-label={offer.purchased ? `${item.name} owned` : `Buy ${item.name} for ${offer.cost} gold`}
                     title={offer.purchased ? 'Owned' : `Buy · ${offer.cost} gold`}
                     className={`ui-btn shrink-0 px-3 ${affordable ? 'ui-btn-primary' : ''}`}>
-                    {offer.purchased ? <UiIcon name="check" /> : <><CoinIconSvg className="w-4 h-4" />{offer.cost}</>}
+                    {offer.purchased ? <UiIcon name="check" /> : <><GoldCoinIcon className="w-5 h-5" />{offer.cost}</>}
                   </button>
                 </div>
               );
@@ -69,7 +71,9 @@ export function ShopModal({ hud, onBuyOffer, onReroll, onOpenInventory, onNextWa
               const sp = offer.special;
               return (
                 <div key={offer.id} className={`ui-card !flex-row !items-center !justify-start gap-3 px-3 py-2 cursor-default ${offer.purchased ? 'opacity-55' : ''}`}>
-                  <SpecialItemSvg kind={sp.kind} className="w-11 h-11 shrink-0" />
+                  <GameIcon id={sp.id} className="w-12 h-12 sm:w-14 sm:h-14 rounded-[22%] shrink-0"
+                    style={{ boxShadow: '0 4px 10px rgba(4,20,48,.45)' }}
+                    fallback={<SpecialItemSvg kind={sp.kind} className="w-12 h-12 shrink-0" />} />
                   <div className="min-w-0 flex-1 text-left">
                     <div className="flex items-baseline gap-1.5 min-w-0">
                       <span className="ui-title text-sm truncate">{sp.name}</span>
@@ -81,7 +85,7 @@ export function ShopModal({ hud, onBuyOffer, onReroll, onOpenInventory, onNextWa
                     aria-label={offer.purchased ? `${sp.name} bought` : `Buy ${sp.name} for ${offer.cost} gold`}
                     title={offer.purchased ? 'Bought' : `Buy · ${offer.cost} gold`}
                     className={`ui-btn shrink-0 px-3 ${affordable ? 'ui-btn-primary' : ''}`}>
-                    {offer.purchased ? <UiIcon name="check" /> : <><CoinIconSvg className="w-4 h-4" />{offer.cost}</>}
+                    {offer.purchased ? <UiIcon name="check" /> : <><GoldCoinIcon className="w-5 h-5" />{offer.cost}</>}
                   </button>
                 </div>
               );
@@ -93,7 +97,7 @@ export function ShopModal({ hud, onBuyOffer, onReroll, onOpenInventory, onNextWa
         <div className="flex items-center gap-2 px-3 py-2.5">
           <button type="button" disabled={!canReroll} onClick={onReroll} className="ui-btn px-3"
             aria-label={`Reroll shop for ${hud.shopRerollCost} gold`} title="Reroll">
-            <UiIcon name="dice" /><CoinIconSvg className="w-4 h-4" />{hud.shopRerollCost}
+            <UiIcon name="dice" /><GoldCoinIcon className="w-5 h-5" />{hud.shopRerollCost}
           </button>
           <button type="button" onClick={onNextWave}
             className="ui-btn ui-btn-primary flex-1 !min-h-[3.25rem]"

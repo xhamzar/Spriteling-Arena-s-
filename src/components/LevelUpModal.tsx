@@ -2,6 +2,7 @@ import { RARITY_COLORS } from '../game/data/equipmentData';
 import { ELEMENT_COLORS } from '../game/data/synergyData';
 import type { AppliedUpgrade, UpgradeDefinition } from '../game/types';
 import { UiIcon, uiPalette, type UiIconName } from './Icons';
+import { GameIcon } from './ItemIcons';
 import { useDialogFocus } from './useDialogFocus';
 
 interface LevelUpModalProps {
@@ -49,10 +50,15 @@ export function LevelUpModal({
                 title={`${u.name} · ${u.rarity}`}
                 className="ui-card !flex-row !items-center !justify-start gap-3 px-3 py-2.5 text-left w-full"
                 style={{ borderColor: `${rarityColor}aa` }}>
-                <span className="shrink-0 w-11 h-11 rounded-full grid place-items-center border-2"
-                  style={{ borderColor: rarityColor, color: elemColor ?? rarityColor }}>
-                  <UiIcon name={CATEGORY_ICONS[u.category]} className="w-6 h-6" />
-                </span>
+                <GameIcon id={u.id}
+                  className="shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-[22%]"
+                  style={{ boxShadow: `0 0 0 2px ${rarityColor}, 0 4px 10px rgba(4,20,48,.45)` }}
+                  fallback={(
+                    <span className="shrink-0 w-12 h-12 rounded-full grid place-items-center border-2"
+                      style={{ borderColor: rarityColor, color: elemColor ?? rarityColor }}>
+                      <UiIcon name={CATEGORY_ICONS[u.category]} className="w-6 h-6" />
+                    </span>
+                  )} />
                 <span className="min-w-0 flex-1">
                   <span className="ui-title block text-base leading-tight truncate">{u.name}</span>
                   <span className="block text-[11px] leading-snug text-[#dceeff]/90">{u.description}</span>

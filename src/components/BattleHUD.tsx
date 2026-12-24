@@ -1,7 +1,9 @@
 import { useEffect, useState, type CSSProperties, type MouseEvent } from 'react';
 import type { CharacterCustomization } from '../game/data/customization';
 import { GamePhase, type FloatingDamageEvent, type HudSnapshot } from '../game/types';
-import { CoinIconSvg, UiIcon, uiPalette } from './Icons';
+import { UiIcon, uiPalette } from './Icons';
+import { GameIcon, GoldCoinIcon } from './ItemIcons';
+import { SIGNATURE_SKILLS } from '../game/data/skillData';
 import { PlushPortraitSvg, ShadowlingBlobSvg } from './PlushPortraitSvg';
 
 export interface ImpactFlashState {
@@ -77,6 +79,7 @@ export function BattleHUD({
   const skillChargePct = hud.skillCooldownMax > 0
     ? Math.max(0, Math.min(100, (1 - hud.skillCooldownRemaining / hud.skillCooldownMax) * 100))
     : 100;
+  const signatureSkillId = SIGNATURE_SKILLS[hud.selectedCharacterId]?.id;
   const showSkillControls =
     hud.phase === GamePhase.BATTLE || hud.phase === GamePhase.BOSS_BATTLE || hud.phase === GamePhase.PAUSED;
 
@@ -135,7 +138,13 @@ export function BattleHUD({
           className="pointer-events-none fixed inset-x-0 bottom-28 sm:bottom-8 z-20 flex justify-center px-4">
           <div className="ui-bar animate-skill-banner flex items-center gap-2 px-4 py-1.5"
             style={{ borderColor: hud.skillBannerColorHex }}>
-            <SkillBurstIconSvg colorHex={hud.skillBannerColorHex} className="w-6 h-6" />
+            {signatureSkillId ? (
+              <GameIcon id={signatureSkillId} className="w-8 h-8 rounded-[24%] shrink-0"
+                style={{ boxShadow: `0 0 0 2px ${hud.skillBannerColorHex}` }}
+                fallback={<SkillBurstIconSvg colorHex={hud.skillBannerColorHex} className="w-6 h-6" />} />
+            ) : (
+              <SkillBurstIconSvg colorHex={hud.skillBannerColorHex} className="w-6 h-6" />
+            )}
             <p className="ui-title text-base sm:text-xl uppercase">{hud.skillBannerName}!</p>
           </div>
         </div>
@@ -172,7 +181,7 @@ export function BattleHUD({
             <div className="w-[92px] sm:w-[150px]">
               <div className="flex items-center justify-between gap-1 leading-none">
                 <span className="inline-flex items-center gap-1 ui-num text-[11px]" title="Gold">
-                  <CoinIconSvg className="w-3.5 h-3.5" />
+                  <GoldCoinIcon className="w-4 h-4" />
                   <span data-testid="gold-text">{hud.gold}</span>
                   {goldPop && <span className="text-[10px] text-[#fff29c]">{goldPop}</span>}
                 </span>
@@ -324,13 +333,28 @@ export function BattleHUD({
               style={{
                 background: `conic-gradient(${hud.skillColorHex} ${skillChargePct}%, rgba(10,25,55,.72) ${skillChargePct}%)`,
               }} />
-            <span aria-hidden="true" className="absolute inset-[5px] rounded-full bg-[#10294f]/92 border border-white/25" />
-            <span className="relative flex flex-col items-center leading-none">
-              <SkillBurstIconSvg colorHex={hud.skillReady ? hud.skillColorHex : '#8898be'} className="w-8 h-8" />
-              {!hud.skillReady && (
-                <span className="ui-num text-[11px] mt-0.5">{hud.skillCooldownRemaining.toFixed(1)}</span>
+            <span aria-hidden="true" className="absolute inset-[5px] rounded-full bg-[#10294f]/92 border border-white/25 overflow-hidden">
+              {signatureSkillId && (
+                <GameIcon id={signatureSkillId}
+                  className={`absolute inset-0 w-full h-full rounded-full ${hud.skillReady ? '' : 'opacity-55 saturate-50'}`}
+                  fallback={(
+                    <span className="absolute inset-0 grid place-items-center">
+                      <SkillBurstIconSvg colorHex={hud.skillReady ? hud.skillColorHex : '#8898be'} className="w-8 h-8" />
+                    </span>
+                  )} />
               )}
             </span>
+            {!signatureSkillId && (
+              <span className="relative flex flex-col items-center leading-none">
+                <SkillBurstIconSvg colorHex={hud.skillReady ? hud.skillColorHex : '#8898be'} className="w-8 h-8" />
+              </span>
+            )}
+            {!hud.skillReady && (
+              <span className="ui-num absolute inset-x-0 bottom-1.5 text-center text-[12px] leading-none"
+                style={{ textShadow: '0 1px 3px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.7)' }}>
+                {hud.skillCooldownRemaining.toFixed(1)}
+              </span>
+            )}
           </button>
         </div>
       )}

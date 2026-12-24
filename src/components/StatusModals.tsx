@@ -1,5 +1,6 @@
 import { GamePhase, type HudSnapshot } from '../game/types';
-import { CoinIconSvg, UiIcon, uiPalette } from './Icons';
+import { UiIcon, uiPalette } from './Icons';
+import { GoldCoinIcon } from './ItemIcons';
 import { useDialogFocus } from './useDialogFocus';
 
 interface StatusModalsProps {
@@ -35,7 +36,7 @@ export function StatusModals({ hud, onResume, onRestart, onMainMenu, onChooseRew
           <div className="mt-2 flex items-center justify-center gap-1.5">
             <span className="ui-chip" title="Wave"><UiIcon name="wave" className="w-3.5 h-3.5" />{hud.waveNumber}</span>
             <span className="ui-chip" title="Level"><UiIcon name="star" className="w-3.5 h-3.5" />{hud.level}</span>
-            <span className="ui-chip" title="Gold"><CoinIconSvg className="w-4 h-4" />{hud.gold}</span>
+            <span className="ui-chip" title="Gold"><GoldCoinIcon className="w-[1.15rem] h-[1.15rem]" />{hud.gold}</span>
           </div>
           <div className="mt-4 flex items-center justify-center gap-2">
             <button type="button" onClick={onRestart} className="ui-btn"
@@ -63,7 +64,7 @@ export function StatusModals({ hud, onResume, onRestart, onMainMenu, onChooseRew
           <div className="flex items-center justify-center gap-2">
             <UiIcon name="trophy" className="w-6 h-6 text-[#ffd23e]" />
             <h2 className="ui-title text-2xl">Wave {hud.waveNumber}</h2>
-            <span className="ui-chip" title="Gold bonus"><CoinIconSvg className="w-4 h-4" />+{hud.rewardGoldBonus}</span>
+            <span className="ui-chip" title="Gold bonus"><GoldCoinIcon className="w-[1.15rem] h-[1.15rem]" />+{hud.rewardGoldBonus}</span>
           </div>
           <div className="mt-3 flex flex-col gap-2">
             {hud.rewardOptions.map((option) => (

@@ -1,5 +1,59 @@
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { ELEMENT_COLORS } from '../game/data/synergyData';
 import { EquipmentSlot, type ElementType } from '../game/types';
+import { CoinIconSvg } from './Icons';
+
+/**
+ * Nano Banana 3 item/skill icons (HOK/ML style: rounded square, gold frame,
+ * glossy 3D object), one WebP per game id under assets/icons/.
+ * A few equipment templateIds differ from their display-name icon file.
+ */
+const ICON_ALIASES: Record<string, string> = {
+  umbra_scythe: 'twilight_baton',
+  thunder_greaves: 'thunder_boots',
+  stone_aegis_charm: 'stone_aegis',
+  sunburst_bell: 'storm_bell',
+  tempest_pinwheel: 'cloud_pinwheel',
+  earth_totem: 'pebble_totem',
+};
+
+export function gameIconSrc(id: string): string {
+  return `assets/icons/${ICON_ALIASES[id] ?? id}.webp`;
+}
+
+interface GameIconProps {
+  id: string;
+  className?: string;
+  style?: CSSProperties;
+  /** Rendered instead if the icon file is missing/fails to load. */
+  fallback?: ReactNode;
+}
+
+export function GameIcon({ id, className = 'w-11 h-11 rounded-[22%]', style, fallback }: GameIconProps) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <>{fallback ?? null}</>;
+  return (
+    <img
+      src={gameIconSrc(id)}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      onError={() => setFailed(true)}
+      className={`${className} object-cover select-none`}
+      style={style}
+    />
+  );
+}
+
+export function GoldCoinIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <GameIcon
+      id="gold_coin"
+      className={`${className} rounded-full shrink-0`}
+      fallback={<CoinIconSvg className={className} />}
+    />
+  );
+}
 
 interface ItemPreviewSvgProps {
   slot: EquipmentSlot;
