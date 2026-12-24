@@ -615,6 +615,7 @@ export default function App() {
           choices={hud.levelUpChoices}
           appliedUpgrades={hud.selectedUpgrades}
           onSelect={handleSelectUpgrade}
+          characterId={hud.selectedCharacterId}
         />
       )}
 

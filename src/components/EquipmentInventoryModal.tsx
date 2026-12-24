@@ -1,16 +1,13 @@
 import { useState } from 'react';
 import { computeEquipmentUpgradeCost, ECONOMY_CONFIG } from '../game/data/economyData';
 import {
-  EQUIPMENT_SLOTS,
-  formatModifierList,
-  getScaledEquipmentStats,
-  RARITY_COLORS,
+  EQUIPMENT_SLOTS, formatModifierList, getScaledEquipmentStats, RARITY_COLORS,
 } from '../game/data/equipmentData';
 import { ELEMENT_COLORS } from '../game/data/synergyData';
 import type { EquipmentItem, EquipmentSlot, HudSnapshot } from '../game/types';
-import { CoinIconSvg } from './Icons';
+import { CoinIconSvg, UiIcon, uiPalette, type UiIconName } from './Icons';
 import { useDialogFocus } from './useDialogFocus';
-import { ItemPreviewSvg, UpgradeIconSvg } from './ItemIcons';
+import { ItemPreviewSvg } from './ItemIcons';
 
 interface EquipmentInventoryModalProps {
   hud: HudSnapshot;
@@ -21,12 +18,11 @@ interface EquipmentInventoryModalProps {
   onClose: () => void;
 }
 
+const SLOT_ICONS: Record<EquipmentSlot, UiIconName> = {
+  weapon: 'sword', armor: 'shield', boots: 'boot', accessory: 'gem', artifact: 'artifact',
+};
 const SLOT_LABELS: Record<EquipmentSlot, string> = {
-  weapon: 'Weapon',
-  armor: 'Armor',
-  boots: 'Boots',
-  accessory: 'Accessory',
-  artifact: 'Artifact',
+  weapon: 'Weapon', armor: 'Armor', boots: 'Boots', accessory: 'Accessory', artifact: 'Artifact',
 };
 
 function comparePrimaryStat(item: EquipmentItem, equipped?: EquipmentItem): string | null {
@@ -44,278 +40,156 @@ function comparePrimaryStat(item: EquipmentItem, equipped?: EquipmentItem): stri
 }
 
 export function EquipmentInventoryModal({
-  hud,
-  onEquip,
-  onUnequip,
-  onUpgrade,
-  onSell,
-  onClose,
+  hud, onEquip, onUnequip, onUpgrade, onSell, onClose,
 }: EquipmentInventoryModalProps) {
   const [selectedId, setSelectedId] = useState<string | null>(hud.inventory[0]?.id ?? null);
   const selectedItem = hud.inventory.find((i) => i.id === selectedId) ?? hud.inventory[0] ?? null;
   const equippedInSlot = selectedItem ? hud.equipped[selectedItem.slot] : undefined;
   const isSelectedEquipped = Boolean(selectedItem && equippedInSlot?.id === selectedItem.id);
-  const upgradeCost = selectedItem
-    ? computeEquipmentUpgradeCost(selectedItem.level, selectedItem.rarity)
-    : 0;
+  const upgradeCost = selectedItem ? computeEquipmentUpgradeCost(selectedItem.level, selectedItem.rarity) : 0;
   const canUpgrade = Boolean(
-    selectedItem &&
-      selectedItem.level < ECONOMY_CONFIG.maxEquipmentLevel &&
-      hud.gold >= upgradeCost,
+    selectedItem && selectedItem.level < ECONOMY_CONFIG.maxEquipmentLevel && hud.gold >= upgradeCost,
   );
   const compText = selectedItem ? comparePrimaryStat(selectedItem, equippedInSlot) : null;
   const dialogRef = useDialogFocus<HTMLDivElement>();
 
   return (
-    <div
-      ref={dialogRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Equipment and Synergies"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#101627]/80 p-2.5 sm:p-4"
-    >
-      <div className="w-full max-w-[720px] max-h-[92dvh] flex flex-col rounded-2xl bg-[#1d253d] border border-[#5a6ea3]/70 shadow-[0_18px_46px_rgba(6,10,24,0.75)] overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[#344269] bg-[#182036]">
-          <div>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-[#f7f4ec]">
-              Gear &amp; Synergies
-            </h2>
-            <p className="text-[11px] text-[#aebad6] inline-flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 font-bold text-[#ffd15c] tabular-nums">
-                <CoinIconSvg className="w-3.5 h-3.5" />
-                {hud.gold} Gold
-              </span>
-              <span>·</span>
-              <span>
-                ATK {hud.playerAttackDamage} · DEF {hud.playerDefense} · HP {hud.playerMaxHp}
-              </span>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[40px] px-3.5 rounded-xl bg-[#2a3556] hover:bg-[#38466f] text-sm font-bold text-[#f4f7ff] cursor-pointer"
-          >
-            Done
+    <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Equipment and Synergies"
+      className="ui-scope fixed inset-0 z-40 flex items-center justify-center bg-[#0a1a38]/72 p-2.5 sm:p-4"
+      style={uiPalette(hud.selectedCharacterId)}>
+      <div className="ui-panel w-full max-w-[640px] max-h-[92dvh] flex flex-col overflow-hidden">
+        <div className="flex items-center gap-1.5 px-3 py-2.5 flex-wrap">
+          <span className="inline-flex items-center gap-1.5 mr-1" title="Gear">
+            <UiIcon name="bag" className="w-6 h-6 text-[#ffd23e]" />
+            <span className="ui-title text-lg">Gear</span>
+          </span>
+          <span className="ui-chip" title="Gold"><CoinIconSvg className="w-4 h-4" />{hud.gold}</span>
+          <span className="ui-chip hidden sm:inline-flex" title="Attack"><UiIcon name="sword" className="w-3.5 h-3.5" />{hud.playerAttackDamage}</span>
+          <span className="ui-chip hidden sm:inline-flex" title="Defense"><UiIcon name="shield" className="w-3.5 h-3.5" />{hud.playerDefense}</span>
+          <span className="ui-chip hidden sm:inline-flex" title="Max HP"><UiIcon name="heart" className="w-3.5 h-3.5" />{hud.playerMaxHp}</span>
+          <button type="button" onClick={onClose} className="ui-btn ml-auto"
+            aria-label="Close gear" title="Close">
+            <UiIcon name="close" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4 no-scrollbar">
-          {/* 5 Equipped Slots */}
-          <div>
-            <h3 className="text-[11px] uppercase tracking-wider font-bold text-[#9db0d6] mb-2">
-              Equipped ({Object.keys(hud.equipped).length}/5)
-            </h3>
-            <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5">
-              {EQUIPMENT_SLOTS.map((slot) => {
-                const eq = hud.equipped[slot];
-                const isSel = eq && selectedItem?.id === eq.id;
-                return (
-                  <button
-                    key={slot}
-                    type="button"
-                    onClick={() => eq && setSelectedId(eq.id)}
-                    style={{ borderColor: eq ? RARITY_COLORS[eq.rarity] : '#3a4973' }}
-                    className={`rounded-xl border p-1.5 sm:p-2 flex flex-col items-center text-center min-h-[76px] sm:min-h-[88px] transition-colors ${
-                      eq ? 'bg-[#26314f] cursor-pointer' : 'bg-[#171e33]/75 border-dashed'
-                    } ${isSel ? 'ring-2 ring-[#5cd66e]' : ''}`}
-                  >
-                    {eq ? (
-                      <>
-                        <ItemPreviewSvg slot={slot} element={eq.element} className="w-8 h-8 sm:w-10 sm:h-10" />
-                        <span className="mt-1 text-[10px] font-bold text-[#f4f7ff] line-clamp-1">
-                          {eq.name}
-                        </span>
-                        <span className="text-[9px] font-semibold text-[#ffd15c] tabular-nums">
-                          Lv.{eq.level}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg border border-dashed border-[#465785] flex items-center justify-center text-[10px] text-[#7c8eb8]">
-                          —
-                        </div>
-                        <span className="mt-1.5 text-[10px] text-[#8fa1c7]">
-                          {SLOT_LABELS[slot]}
-                        </span>
-                      </>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+        <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-3 no-scrollbar">
+          {/* Equipped slots */}
+          <div className="grid grid-cols-5 gap-1.5" role="group" aria-label={`Equipped ${Object.keys(hud.equipped).length} of 5`}>
+            {EQUIPMENT_SLOTS.map((slot) => {
+              const eq = hud.equipped[slot];
+              const isSel = Boolean(eq && selectedItem?.id === eq.id);
+              return (
+                <button key={slot} type="button" aria-pressed={isSel}
+                  onClick={() => eq && setSelectedId(eq.id)}
+                  aria-label={eq ? `${SLOT_LABELS[slot]}: ${eq.name}, level ${eq.level}` : `${SLOT_LABELS[slot]} empty`}
+                  title={eq ? `${eq.name} · Lv.${eq.level}` : SLOT_LABELS[slot]}
+                  className="ui-card py-1.5"
+                  style={{ borderColor: eq ? RARITY_COLORS[eq.rarity] : undefined, borderStyle: eq ? 'solid' : 'dashed' }}>
+                  {eq ? (
+                    <>
+                      <ItemPreviewSvg slot={slot} element={eq.element} className="w-9 h-9" />
+                      <span className="ui-num text-[10px] text-[#ffd23e]">Lv.{eq.level}</span>
+                    </>
+                  ) : (
+                    <span className="opacity-45 py-1"><UiIcon name={SLOT_ICONS[slot]} className="w-7 h-7" /></span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Selected Item Inspector & Actions */}
+          {/* Selected item */}
           {selectedItem && (
-            <div
-              style={{ borderColor: `${RARITY_COLORS[selectedItem.rarity]}88` }}
-              className="rounded-xl bg-[#25304d] border p-3.5"
-            >
-              <div className="flex items-start gap-3">
-                <ItemPreviewSvg
-                  slot={selectedItem.slot}
-                  element={selectedItem.element}
-                  className="w-12 h-12 shrink-0"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="font-display text-base font-bold text-[#f7f4ec]">
-                      {selectedItem.name}
-                    </span>
-                    <span
-                      style={{ color: RARITY_COLORS[selectedItem.rarity] }}
-                      className="text-[11px] font-bold uppercase tracking-wider"
-                    >
-                      {selectedItem.rarity}
-                    </span>
-                    <span className="text-[11px] text-[#ffd15c] font-bold tabular-nums">
-                      Lv.{selectedItem.level}
-                    </span>
-                    <span
-                      style={{ color: ELEMENT_COLORS[selectedItem.element] }}
-                      className="text-[11px] font-bold"
-                    >
-                      {selectedItem.element}
-                    </span>
+            <div className="ui-card !items-stretch !justify-start px-3 py-2.5 cursor-default"
+              style={{ borderColor: `${RARITY_COLORS[selectedItem.rarity]}99` }}>
+              <div className="flex items-center gap-3">
+                <ItemPreviewSvg slot={selectedItem.slot} element={selectedItem.element} className="w-12 h-12 shrink-0" />
+                <div className="min-w-0 flex-1 text-left">
+                  <div className="flex items-baseline gap-1.5 min-w-0">
+                    <span className="ui-title text-base truncate">{selectedItem.name}</span>
+                    <span className="w-2 h-2 rounded-full shrink-0"
+                      title={`${selectedItem.rarity} · ${selectedItem.element}`}
+                      style={{ backgroundColor: ELEMENT_COLORS[selectedItem.element] }} />
+                    <span className="ui-num text-xs text-[#ffd23e]">Lv.{selectedItem.level}</span>
                   </div>
-                  <p className="mt-0.5 text-xs text-[#b8c6e3]">{selectedItem.description}</p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
+                  <div className="mt-1 flex flex-wrap gap-1">
                     {formatModifierList(getScaledEquipmentStats(selectedItem)).map((line) => (
-                      <span
-                        key={line}
-                        className="rounded-md bg-[#182036] px-2 py-0.5 text-[11px] font-semibold text-[#5cd66e] tabular-nums"
-                      >
-                        {line}
-                      </span>
+                      <span key={line} className="ui-chip !text-[11px] !py-0 text-[#8ff0a8]">{line}</span>
                     ))}
+                    {compText && <span className="ui-chip !text-[11px] !py-0 text-[#9be7ff]" title="Compared to equipped">{compText}</span>}
                   </div>
-                  <p className="mt-2 text-[11px] text-[#d9e4ff]">
-                    <span className="font-bold text-[#ffd15c]">{selectedItem.passiveName}:</span>{' '}
-                    {selectedItem.passiveDescription}
+                  <p className="mt-1 text-[10px] text-[#dceeff]/80 truncate" title={selectedItem.passiveDescription}>
+                    {selectedItem.passiveName}
                   </p>
-                  {compText && (
-                    <p className="mt-1 text-[11px] font-semibold text-[#9fc5ff]">
-                      vs. Equipped: {compText}
-                    </p>
-                  )}
                 </div>
               </div>
-
-              <div className="mt-3 grid grid-cols-[1fr_1.45fr_auto] gap-1.5 sm:gap-2">
+              <div className="mt-2.5 flex gap-2">
                 {isSelectedEquipped ? (
-                  <button
-                    type="button"
-                    onClick={() => onUnequip(selectedItem.slot)}
-                    className="min-h-[40px] rounded-xl bg-[#344269] hover:bg-[#425382] px-2 text-xs font-bold text-[#f4f7ff] cursor-pointer whitespace-nowrap"
-                  >
-                    Unequip
+                  <button type="button" onClick={() => onUnequip(selectedItem.slot)} className="ui-btn flex-1"
+                    aria-label={`Unequip ${selectedItem.name}`} title="Unequip">
+                    <UiIcon name="close" />
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => onEquip(selectedItem.id)}
-                    className="min-h-[40px] rounded-xl bg-[#5cd66e] hover:bg-[#70e381] px-2 text-xs font-bold text-[#102419] cursor-pointer whitespace-nowrap"
-                  >
-                    Equip
+                  <button type="button" onClick={() => onEquip(selectedItem.id)} className="ui-btn ui-btn-accent flex-1"
+                    aria-label={`Equip ${selectedItem.name}`} title="Equip">
+                    <UiIcon name="check" className="w-6 h-6" />
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  disabled={!canUpgrade}
-                  onClick={() => onUpgrade(selectedItem.id)}
-                  className={`min-h-[40px] rounded-xl px-2 text-xs font-bold inline-flex items-center justify-center gap-1 tabular-nums whitespace-nowrap ${
-                    canUpgrade
-                      ? 'bg-[#f5b83d] hover:bg-[#ffc857] text-[#241905] cursor-pointer'
-                      : 'bg-[#2c354f] text-[#7a89ad] cursor-not-allowed'
-                  }`}
-                >
-                  <UpgradeIconSvg className="w-3.5 h-3.5 shrink-0" />
+                <button type="button" disabled={!canUpgrade} onClick={() => onUpgrade(selectedItem.id)}
+                  className={`ui-btn flex-1 px-2 ${canUpgrade ? 'ui-btn-primary' : ''}`}
+                  aria-label={selectedItem.level >= ECONOMY_CONFIG.maxEquipmentLevel
+                    ? 'Max level' : `Upgrade for ${upgradeCost} gold`}
+                  title={selectedItem.level >= ECONOMY_CONFIG.maxEquipmentLevel ? 'Max level' : 'Upgrade'}>
+                  <UiIcon name="upgrade" />
                   {selectedItem.level >= ECONOMY_CONFIG.maxEquipmentLevel
-                    ? 'Max'
-                    : `Upgrade (${upgradeCost}g)`}
+                    ? <UiIcon name="star" className="w-4 h-4" />
+                    : <><CoinIconSvg className="w-4 h-4" />{upgradeCost}</>}
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => onSell(selectedItem.id)}
-                  className="min-h-[40px] px-2.5 sm:px-3 rounded-xl bg-[#3a2433] hover:bg-[#523047] text-xs font-bold text-[#ff9bb0] tabular-nums cursor-pointer whitespace-nowrap"
-                >
-                  Sell +{selectedItem.sellValue}g
+                <button type="button" onClick={() => onSell(selectedItem.id)} className="ui-btn px-3"
+                  aria-label={`Sell ${selectedItem.name} for ${selectedItem.sellValue} gold`} title="Sell">
+                  <UiIcon name="sell" /><span className="ui-num text-sm">+{selectedItem.sellValue}</span>
                 </button>
               </div>
             </div>
           )}
 
-          {/* Owned Inventory Grid */}
-          <div>
-            <h3 className="text-[11px] uppercase tracking-wider font-bold text-[#9db0d6] mb-2">
-              Inventory ({hud.inventory.length})
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {hud.inventory.map((item) => {
-                const isEq = hud.equipped[item.slot]?.id === item.id;
-                const isSel = selectedItem?.id === item.id;
+          {/* Inventory */}
+          <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5" role="group" aria-label={`Inventory ${hud.inventory.length} items`}>
+            {hud.inventory.map((item) => {
+              const isEq = hud.equipped[item.slot]?.id === item.id;
+              const isSel = selectedItem?.id === item.id;
+              return (
+                <button key={item.id} type="button" aria-pressed={isSel}
+                  onClick={() => setSelectedId(item.id)}
+                  aria-label={`${item.name}, ${item.rarity}, level ${item.level}${isEq ? ', equipped' : ''}`}
+                  title={`${item.name} · Lv.${item.level}`}
+                  className="ui-card py-1.5"
+                  style={{ borderColor: isSel ? '#fff' : `${RARITY_COLORS[item.rarity]}77` }}>
+                  {isEq && <span className="ui-check"><UiIcon name="check" /></span>}
+                  <ItemPreviewSvg slot={item.slot} element={item.element} className="w-9 h-9" />
+                  <span className="ui-num text-[10px] opacity-85">Lv.{item.level}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Synergies */}
+          {hud.activeSynergies.length > 0 && (
+            <div className="flex flex-wrap gap-1.5" aria-label="Elemental synergies">
+              {hud.activeSynergies.map((syn) => {
+                const active = syn.activeTierIndex >= 0;
                 return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setSelectedId(item.id)}
-                    style={{ borderColor: isSel ? '#5cd66e' : `${RARITY_COLORS[item.rarity]}66` }}
-                    className={`rounded-xl border p-2 flex items-center gap-2 text-left bg-[#242e4a] hover:bg-[#2e3b5f] cursor-pointer ${
-                      isSel ? 'ring-1 ring-[#5cd66e]' : ''
-                    }`}
-                  >
-                    <ItemPreviewSvg slot={item.slot} element={item.element} className="w-9 h-9 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#f4f7ff] truncate">{item.name}</div>
-                      <div className="text-[10px] text-[#aebad6] flex items-center gap-1.5 tabular-nums">
-                        <span style={{ color: RARITY_COLORS[item.rarity] }}>{item.rarity}</span>
-                        <span>Lv.{item.level}</span>
-                        {isEq && <span className="text-[#5cd66e] font-bold">ON</span>}
-                      </div>
-                    </div>
-                  </button>
+                  <span key={syn.id} title={`${syn.activeLabel} — ${syn.activeDescription}`}
+                    className={`ui-chip ${active ? '' : 'opacity-60'}`} style={{ color: syn.colorHex }}>
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: syn.colorHex }} />
+                    <span className="text-white">{syn.count}/{syn.nextRequired ?? syn.count}</span>
+                    {active && <UiIcon name="check" className="w-3.5 h-3.5 text-[#8ff0a8]" />}
+                  </span>
                 );
               })}
             </div>
-          </div>
-
-          {/* Active Elemental Synergies */}
-          <div>
-            <h3 className="text-[11px] uppercase tracking-wider font-bold text-[#9db0d6] mb-2">
-              Elemental Synergies
-            </h3>
-            {hud.activeSynergies.length === 0 ? (
-              <p className="text-xs text-[#91a3cc]">Equip matching elemental items to unlock synergies.</p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {hud.activeSynergies.map((syn) => {
-                  const active = syn.activeTierIndex >= 0;
-                  return (
-                    <div
-                      key={syn.id}
-                      style={{ borderColor: active ? syn.colorHex : '#394870' }}
-                      className="rounded-xl border bg-[#222b45] px-3 py-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold" style={{ color: syn.colorHex }}>
-                          {syn.activeLabel}
-                        </span>
-                        <span className="text-[10px] font-bold text-[#c7d2eb] tabular-nums">
-                          {active ? 'ACTIVE' : `${syn.count}/${syn.nextRequired ?? 2}`}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-[#aebad6]">{syn.activeDescription}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          )}
         </div>
       </div>
     </div>

@@ -170,7 +170,7 @@ export function MainMenu({
         </div>
 
         <div className="menu-logo">
-          <img src="/assets/menu-emblem.webp" alt="" aria-hidden="true" />
+          <img src="assets/menu-emblem.webp" alt="" aria-hidden="true" />
           <div className="menu-logo-text" role="img" aria-label="Spriteling Arena">
             <span className="l1">SPRITELING</span>
             <span className="l2">ARENA</span>

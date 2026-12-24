@@ -321,3 +321,66 @@
         .menu-records{display:none;}
       }
       @media (prefers-reduced-motion:reduce){ .menu-btn{transition:none;} }
+
+/* ===== Minimal icon UI (studio + gameplay): slim panels, character palette ===== */
+.ui-scope{
+  --m-accent:#ff6a2b; --m-body:#f5e4cb; --m-costume:#d93829;
+  --m-deep:color-mix(in oklab,#0d2b5c 90%,var(--m-accent) 10%);
+  --m-panel:color-mix(in oklab,#123a75 88%,var(--m-accent) 12%);
+  --m-card:color-mix(in oklab,#0e3570 90%,var(--m-accent) 10%);
+  --m-line:color-mix(in oklab,#7fd0ff 55%,var(--m-body) 45%);
+  --m-primary:color-mix(in oklab,#ffb400 82%,var(--m-accent) 18%);
+  --m-primary-2:color-mix(in oklab,#ff8a00 76%,var(--m-costume) 24%);
+  font-family:"Plus Jakarta Sans",system-ui,sans-serif; color:#fff;
+}
+.ui-panel{background:color-mix(in oklab,var(--m-deep) 90%,transparent);
+  border:2px solid color-mix(in oklab,var(--m-line) 60%,transparent); border-radius:1.25rem;
+  box-shadow:0 10px 26px rgba(4,20,48,.38),inset 0 1px 0 rgba(255,255,255,.22);}
+.ui-bar{background:color-mix(in oklab,var(--m-deep) 88%,transparent);
+  border:2px solid color-mix(in oklab,var(--m-line) 55%,transparent); border-radius:999px;
+  box-shadow:0 6px 18px rgba(4,20,48,.35),inset 0 1px 0 rgba(255,255,255,.2);}
+.ui-btn{pointer-events:auto; min-width:2.75rem; min-height:2.75rem; border-radius:1rem; cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:center; gap:.35rem; color:#fff;
+  background:color-mix(in oklab,var(--m-card) 92%,transparent);
+  border:2px solid color-mix(in oklab,var(--m-line) 60%,transparent);
+  box-shadow:0 3px 0 rgba(4,20,48,.5),inset 0 1px 0 rgba(255,255,255,.22);
+  font-family:"Baloo 2",system-ui,sans-serif; font-weight:800; font-size:.95rem;
+  transition:transform .08s ease,filter .15s ease;}
+.ui-btn:active{transform:translateY(2px); box-shadow:0 1px 0 rgba(4,20,48,.5);}
+.ui-btn[disabled]{cursor:default; filter:saturate(.45) brightness(.85);}
+.ui-btn-primary{background:linear-gradient(180deg,color-mix(in oklab,var(--m-primary) 70%,#fff3b0),var(--m-primary) 45%,var(--m-primary-2));
+  border-color:#ffe98a; color:#5c2e00;
+  box-shadow:0 4px 0 color-mix(in oklab,var(--m-primary-2) 60%,#4d1e00),0 10px 20px rgba(4,20,48,.4),inset 0 1px 0 rgba(255,255,255,.7);}
+.ui-btn-accent{background:color-mix(in oklab,var(--m-accent) 82%,#123a75); border-color:color-mix(in oklab,var(--m-line) 70%,#fff);}
+.ui-btn-active{background:#fff; color:var(--m-deep); border-color:#fff;}
+.ui-tab{min-width:2.75rem; min-height:2.75rem; flex:1; border-radius:.9rem; cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:center; color:#dceeff; background:transparent; border:2px solid transparent;
+  transition:background .15s ease,color .15s ease;}
+.ui-tab[aria-selected="true"],.ui-tab[aria-pressed="true"]{background:#fff; color:var(--m-deep); box-shadow:0 3px 0 rgba(4,20,48,.45);}
+.ui-card{position:relative; min-height:2.75rem; border-radius:1rem; cursor:pointer; color:#fff;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.1rem; padding:.35rem .2rem;
+  background:color-mix(in oklab,var(--m-card) 78%,transparent);
+  border:2px solid color-mix(in oklab,var(--m-line) 38%,transparent);
+  transition:transform .08s ease,border-color .15s ease,background .15s ease;}
+.ui-card:active{transform:scale(.97);}
+.ui-card[aria-pressed="true"]{background:color-mix(in oklab,var(--m-panel) 92%,transparent);
+  border-color:#fff; box-shadow:0 0 0 2px color-mix(in oklab,var(--m-accent) 75%,transparent),inset 0 1px 0 rgba(255,255,255,.3);}
+.ui-check{position:absolute; top:.25rem; right:.25rem; width:1.05rem; height:1.05rem; border-radius:50%;
+  display:grid; place-items:center; background:#5ee06e; color:#0d3a1a; box-shadow:0 1px 4px rgba(4,20,48,.5);}
+.ui-check svg{width:.7rem; height:.7rem;}
+.ui-title{font-family:"Baloo 2",system-ui,sans-serif; font-weight:800; letter-spacing:.01em;
+  text-shadow:0 2px 0 rgba(4,20,48,.55);}
+.ui-num{font-family:"Baloo 2",system-ui,sans-serif; font-weight:800; font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 0 rgba(4,20,48,.6);}
+.ui-chip{display:inline-flex; align-items:center; gap:.3rem; border-radius:999px; padding:.2rem .6rem;
+  background:color-mix(in oklab,var(--m-card) 88%,transparent);
+  border:1.5px solid color-mix(in oklab,var(--m-line) 50%,transparent);
+  font-family:"Baloo 2",system-ui,sans-serif; font-weight:800; font-size:.85rem; font-variant-numeric:tabular-nums;}
+.ui-badge{position:absolute; top:-.35rem; right:-.35rem; min-width:1.25rem; height:1.25rem; padding:0 .25rem;
+  border-radius:999px; display:grid; place-items:center; background:var(--m-primary); color:#5c2e00;
+  border:2px solid #fff3c4; font-family:"Baloo 2",system-ui,sans-serif; font-weight:800; font-size:.68rem;}
+.ui-track{height:.55rem; border-radius:999px; overflow:hidden; position:relative;
+  background:color-mix(in oklab,var(--m-deep) 80%,#000);
+  border:1.5px solid color-mix(in oklab,var(--m-line) 55%,transparent);}
+.ui-fill{height:100%; border-radius:999px; box-shadow:inset 0 1px 0 rgba(255,255,255,.6); transition:width .15s ease;}
+@media (prefers-reduced-motion:reduce){ .ui-btn,.ui-card,.ui-fill{transition:none;} }
