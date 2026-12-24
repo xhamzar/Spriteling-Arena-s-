@@ -1,0 +1,976 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { SoundEngine } from '../audio';
+import { CombatEngine } from '../combatEngine';
+import { getCharacterById, getDefaultCustomization } from '../data/characters';
+import type { CharacterCustomization, PlushAnimationState } from '../data/customization';
+import {
+  GamePhase,
+  Team,
+  UnitState,
+  type CombatEvent,
+  type FloatingDamageEvent,
+  type HudSnapshot,
+} from '../types';
+import { buildFantasyArena, type ArenaSceneObjects } from './arenaBuilder';
+import {
+  animatePlushShowcase,
+  buildModularPlushRig,
+  buildPlushShadowlingRig,
+  updatePlushCombatRig,
+  type ModularPlushRig,
+} from './plushRigBuilder';
+import { createPlushTextures, type PlushTextureSet } from './plushTextures';
+import { ParticlePool, ProjectilePool } from './pools';
+import { SkillVfxManager } from './skillVfx';
+import { createArenaTextures, type ArenaTextureSet } from './textures';
+import { createVfxTextures, type VfxTextureSet } from './vfxTextures';
+
+export interface GameRendererCallbacks {
+  onHudUpdate: (snapshot: HudSnapshot) => void;
+  onFloatingDamage: (event: FloatingDamageEvent) => void;
+  onImpactFlash?: (colorHex: string, intensity: number) => void;
+}
+
+const _camTarget = new THREE.Vector3();
+const _desiredCamPos = new THREE.Vector3();
+const _desiredLook = new THREE.Vector3();
+const _projVec = new THREE.Vector3();
+
+function detectSoftwareWebGL(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return true;
+  }
+}
+
+export class GameRenderer {
+  public readonly engine: CombatEngine;
+  public readonly sound: SoundEngine;
+  private readonly mountEl: HTMLElement;
+  private readonly callbacks: GameRendererCallbacks;
+  private readonly isSoftwareGl: boolean;
+
+  private renderer: THREE.WebGLRenderer | null = null;
+  private scene!: THREE.Scene;
+  private camera!: THREE.OrthographicCamera;
+  private textures!: ArenaTextureSet;
+  private plushTextures!: PlushTextureSet;
+  private vfxTextures!: VfxTextureSet;
+  private arena!: ArenaSceneObjects;
+  private projectilePool!: ProjectilePool;
+  private particlePool!: ParticlePool;
+  private skillVfx!: SkillVfxManager;
+  private unitRigs = new Map<string, ModularPlushRig>();
+  private keyLight!: THREE.DirectionalLight;
+  private impactLight!: THREE.PointLight;
+  private impactLightIntensity = 0;
+  private skyMoodTimer = 0;
+  private readonly baseSkyColor = new THREE.Color(0xa6cbf2);
+  private readonly dimSkyColor = new THREE.Color(0x526498);
+
+  // Interactive plush studio state (drag-to-rotate, zoom, animation preview)
+  private activeCustomization: CharacterCustomization = getDefaultCustomization('ignis');
+  private activeSpritelingId = 'ignis';
+  private previewAnimation: PlushAnimationState = 'idle';
+  private previewRotationY = 0.25;
+  private previewZoom = 1.0;
+  private isDragging = false;
+  private dragLastX = 0;
+  private dragVelocity = 0;
+  private effectParticleTimer = 0;
+  private previewMode: 'studio' | 'ingame' = 'studio';
+
+  private frameId = 0;
+  private disposed = false;
+  private lastTimestamp = 0;
+  private hudThrottleTimer = 0;
+  private lastPhase: GamePhase | null = null;
+  private lastPlayerHp = -1;
+  private lastGold = -1;
+  private lastWave = -1;
+  private lastEnemyCount = -1;
+  private lastEnemyHp = -1;
+  private lastEnemyName = '';
+  private lastCombatStatus = '';
+  private lastLevel = -1;
+  private lastXp = -1;
+  private lastBossHp = -1;
+  private lastBossPhase = -1;
+  private lastGoldSeq = -1;
+  private lastEqCount = -1;
+  private lastInvCount = -1;
+  private lastSkillCd = -1;
+  private lastSkillReady = false;
+  private lastSkillBanner = '';
+  private lastSkillAuto = true;
+  private floatSeq = 1;
+  private trauma = 0;
+  // Dynamic forward/backward camera push-pull rig
+  private cameraZoomOffset = 0;
+  private cameraZoomTarget = 0;
+  private cameraZoomHoldTimer = 0;
+  private cameraFocusX = 0;
+  private cameraFocusZ = 0;
+  private cameraFocusWeight = 0;
+  private cameraRoll = 0;
+  private arenaError: string | null = null;
+  private contextLost = false;
+  private unsubscribeEngine: (() => void) | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+
+  constructor(
+    mountEl: HTMLElement,
+    engine: CombatEngine,
+    sound: SoundEngine,
+    callbacks: GameRendererCallbacks,
+  ) {
+    this.mountEl = mountEl;
+    this.engine = engine;
+    this.sound = sound;
+    this.callbacks = callbacks;
+    this.isSoftwareGl = detectSoftwareWebGL();
+
+    this.initScene();
+  }
+
+  private initScene(): void {
+    try {
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !this.isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.86;
+      renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = !this.isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      const width = Math.max(1, this.mountEl.clientWidth || window.innerWidth);
+      const height = Math.max(1, this.mountEl.clientHeight || window.innerHeight);
+      renderer.setSize(width, height);
+      renderer.domElement.style.display = 'block';
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      renderer.domElement.setAttribute('data-testid', 'arena-canvas');
+
+      renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost, false);
+      renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored, false);
+      renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
+      renderer.domElement.addEventListener('wheel', this.handleWheel, { passive: false });
+      window.addEventListener('pointermove', this.handlePointerMove);
+      window.addEventListener('pointerup', this.handlePointerUp);
+
+      this.mountEl.appendChild(renderer.domElement);
+      this.renderer = renderer;
+
+      // Soft airy pastel fantasy sky atmosphere
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xa6cbf2);
+      scene.fog = new THREE.Fog(0xdbeaf9, 32, 82);
+      this.scene = scene;
+
+      // Studio PMREM reflections for glossy bead eyes & gold medallions
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.42;
+      pmrem.dispose();
+
+      // Isometric Orthographic Camera
+      this.camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 140);
+      this.updateCameraFrustum(width, height);
+      this.camera.position.set(16, 16, 16);
+      this.camera.lookAt(0, 0.85, 0);
+      _camTarget.set(0, 0.85, 0);
+
+      // Gentle Sunlit Toy Studio Lighting Rig (warm key + soft pastel sky/meadow bounce + cool rim)
+      const hemi = new THREE.HemisphereLight(0xf2f8ff, 0x99bd8f, 0.78);
+      hemi.position.set(0, 30, 0);
+      scene.add(hemi);
+
+      const keyLight = new THREE.DirectionalLight(0xfff5e0, 1.38);
+      keyLight.position.set(10, 19, 13);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      const d = 14;
+      keyLight.shadow.camera.left = -d;
+      keyLight.shadow.camera.right = d;
+      keyLight.shadow.camera.top = d;
+      keyLight.shadow.camera.bottom = -d;
+      keyLight.shadow.camera.near = 2;
+      keyLight.shadow.camera.far = 52;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 0.02;
+      scene.add(keyLight);
+      this.keyLight = keyLight;
+
+      const rimLight = new THREE.DirectionalLight(0xb8d9ff, 0.58);
+      rimLight.position.set(-14, 11, -12);
+      scene.add(rimLight);
+
+      const impactLight = new THREE.PointLight(0xff7b29, 0, 22, 1.4);
+      impactLight.position.set(0, 2.5, 0);
+      scene.add(impactLight);
+      this.impactLight = impactLight;
+
+      // Procedural Textures, Arena & Pools
+      this.textures = createArenaTextures(renderer.capabilities.getMaxAnisotropy());
+      this.plushTextures = createPlushTextures();
+      this.vfxTextures = createVfxTextures();
+      this.arena = buildFantasyArena(this.engine.config.playableRadius, this.textures);
+      scene.add(this.arena.root);
+
+      this.projectilePool = new ProjectilePool(24, this.vfxTextures.glowTexture);
+      scene.add(this.projectilePool.container);
+
+      this.particlePool = new ParticlePool(180);
+      scene.add(this.particlePool.mesh);
+
+      this.skillVfx = new SkillVfxManager(this.vfxTextures);
+      scene.add(this.skillVfx.container);
+
+      this.unsubscribeEngine = this.engine.onEvent(this.handleCombatEvent);
+
+      if (!this.isSoftwareGl) {
+        renderer.compile(scene, this.camera);
+      }
+
+      this.resizeObserver = new ResizeObserver(() => this.handleResize());
+      this.resizeObserver.observe(this.mountEl);
+      window.addEventListener('resize', this.handleResize);
+
+      this.syncUnitRigs();
+      this.pushHudSnapshot(true);
+
+      this.lastTimestamp = performance.now();
+      this.scheduleNextFrame();
+    } catch (err) {
+      this.arenaError =
+        err instanceof Error ? err.message : 'WebGL renderer could not be initialized.';
+      this.callbacks.onHudUpdate(this.engine.getHudSnapshot(this.arenaError));
+    }
+  }
+
+  public setCustomization(spritelingId: string, customization: CharacterCustomization): void {
+    this.activeSpritelingId = spritelingId;
+    this.activeCustomization = { ...customization };
+    // Apply immediately to any active player rig(s) in scene
+    for (const unit of this.engine.getUnits()) {
+      if (unit.team === Team.PLAYER) {
+        const rig = this.unitRigs.get(unit.id);
+        if (rig) {
+          rig.applyCustomization(spritelingId, this.activeCustomization);
+          rig.triggerSwapPop();
+        }
+      }
+    }
+  }
+
+  public setPreviewAnimation(anim: PlushAnimationState): void {
+    this.previewAnimation = anim;
+  }
+
+  public setPreviewMode(mode: 'studio' | 'ingame'): void {
+    this.previewMode = mode;
+  }
+
+  public rotatePreviewBy(deltaRad: number): void {
+    this.previewRotationY += deltaRad;
+  }
+
+  public resetPreviewCamera(): void {
+    this.previewRotationY = 0.25;
+    this.previewZoom = 1.0;
+    this.dragVelocity = 0;
+  }
+
+  private handlePointerDown = (e: PointerEvent): void => {
+    if (this.engine.getPhase() !== GamePhase.CHARACTER_SELECT) return;
+    this.isDragging = true;
+    this.dragLastX = e.clientX;
+    this.dragVelocity = 0;
+  };
+
+  private handlePointerMove = (e: PointerEvent): void => {
+    if (!this.isDragging) return;
+    const dx = e.clientX - this.dragLastX;
+    this.dragLastX = e.clientX;
+    this.previewRotationY += dx * 0.012;
+    this.dragVelocity = dx * 0.01;
+  };
+
+  private handlePointerUp = (): void => {
+    this.isDragging = false;
+  };
+
+  private handleWheel = (e: WheelEvent): void => {
+    if (this.engine.getPhase() !== GamePhase.CHARACTER_SELECT) return;
+    e.preventDefault();
+    this.previewZoom = THREE.MathUtils.clamp(this.previewZoom + e.deltaY * 0.0012, 0.72, 1.38);
+  };
+
+  private handleContextLost = (e: Event): void => {
+    e.preventDefault();
+    this.contextLost = true;
+    this.arenaError = 'Graphics context was temporarily interrupted.';
+    this.pushHudSnapshot(true);
+  };
+
+  private handleContextRestored = (): void => {
+    this.contextLost = false;
+    this.arenaError = null;
+    this.pushHudSnapshot(true);
+  };
+
+  private getFrustumSize(width: number, height: number): number {
+    const aspect = width / Math.max(1, height);
+    const phase = this.engine.getPhase();
+    if (phase === GamePhase.CHARACTER_SELECT) {
+      const base = this.previewMode === 'ingame' ? 14.2 : aspect < 0.85 ? 8.1 : 4.65;
+      return base * this.previewZoom;
+    }
+    if (phase === GamePhase.MAIN_MENU) {
+      return aspect < 0.8 ? 22.0 : 17.6;
+    }
+    const base = aspect < 0.72 ? 23.0 : aspect < 1.0 ? 19.6 : 16.4;
+    // Dynamic forward/backward camera punch clamped safely
+    return Math.max(9.5, base + this.cameraZoomOffset);
+  }
+
+  private updateCameraFrustum(width: number, height: number): void {
+    const aspect = width / Math.max(1, height);
+    const frustumSize = this.getFrustumSize(width, height);
+    this.camera.left = (-frustumSize * aspect) / 2;
+    this.camera.right = (frustumSize * aspect) / 2;
+    this.camera.top = frustumSize / 2;
+    this.camera.bottom = -frustumSize / 2;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private handleResize = (): void => {
+    if (!this.renderer || this.disposed) return;
+    const width = Math.max(1, this.mountEl.clientWidth || window.innerWidth);
+    const height = Math.max(1, this.mountEl.clientHeight || window.innerHeight);
+    this.renderer.setSize(width, height);
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.updateCameraFrustum(width, height);
+    if (this.scene && this.camera && !this.contextLost) {
+      this.renderer.render(this.scene, this.camera);
+    }
+  };
+
+  private handleCombatEvent = (event: CombatEvent): void => {
+    const x = event.x ?? 0;
+    const z = event.z ?? 0;
+    const playerProfile = getCharacterById(this.activeSpritelingId);
+    const elemHex = new THREE.Color(playerProfile.elementColorHex).getHex();
+
+    switch (event.type) {
+      case 'unit_spawned':
+        this.particlePool.spawnBurst(x, 0.5, z, 14, 0xb784ff, 3.4, 1.05, 5.0);
+        break;
+      case 'unit_attack_windup':
+        if (event.team === Team.ENEMY) {
+          this.sound.playEnemyWindup();
+        }
+        break;
+      case 'projectile_fired':
+        this.sound.playFireCast(Boolean(event.isCrit));
+        this.particlePool.spawnBurst(x, 1.0, z, event.isCrit ? 10 : 5, elemHex, 3.1, 0.78, 2.0);
+        if (event.isCrit) {
+          this.skillVfx.spawnStarFlare(x, 1.05, z, elemHex, 1.35, 0.16, 0.85, false);
+        }
+        break;
+      case 'damage_dealt': {
+        const isPlayerHurt = event.team === Team.PLAYER;
+        const isCrit = Boolean(event.isCrit);
+        this.sound.playHit(isCrit, isPlayerHurt);
+        this.particlePool.spawnBurst(
+          x,
+          0.95,
+          z,
+          isCrit ? 18 : isPlayerHurt ? 12 : 9,
+          isPlayerHurt ? 0xff6b8b : isCrit ? 0xffe066 : elemHex,
+          isCrit ? 5.6 : 4.0,
+          isCrit ? 1.22 : 0.88,
+          9.5,
+        );
+        if (isCrit || isPlayerHurt) {
+          this.trauma = Math.min(1, this.trauma + (isCrit ? 0.44 : 0.34));
+          if (isCrit) {
+            this.cameraZoomTarget = -1.6;
+            this.cameraZoomHoldTimer = 0.14;
+            this.cameraRoll = (Math.random() > 0.5 ? 1 : -1) * 0.016;
+            this.skillVfx.spawnImpactCross(x, z, 2.4, 0xffe066, elemHex, false);
+            this.triggerImpactLight(x, z, 0xffe066, 9.5);
+          }
+        }
+        this.emitFloatingNumber(x, 2.15, z, event.amount ?? 0, isCrit, isPlayerHurt, false);
+        break;
+      }
+      case 'unit_died':
+        if (event.team === Team.ENEMY) {
+          this.sound.playEnemyDefeated();
+          this.particlePool.spawnBurst(x, 0.85, z, 26, 0xb784ff, 5.4, 1.25, 6.5);
+          this.skillVfx.spawnStarFlare(x, 0.9, z, 0xd8aaff, 2.2, 0.24, 0.85, false);
+          this.trauma = Math.min(1, this.trauma + 0.28);
+        } else {
+          this.particlePool.spawnBurst(x, 0.9, z, 30, elemHex, 5.8, 1.3, 6.0);
+          this.trauma = 0.9;
+        }
+        break;
+      case 'heal_applied':
+        if (event.amount && event.amount > 0) {
+          this.particlePool.spawnBurst(x, 0.9, z, 12, 0x66db6e, 2.6, 0.82, -2.2);
+          this.skillVfx.spawnStarFlare(x, 1.2, z, 0x7ef58a, 1.5, 0.26, 0.65, true);
+          this.emitFloatingNumber(x, 2.15, z, event.amount, false, false, true);
+        }
+        break;
+      case 'aoe_explosion':
+        this.skillVfx.spawnImpactCross(x, z, event.radius ?? 2.8, 0xff7b29, 0xffe066, false);
+        this.particlePool.spawnBurst(x, 0.7, z, 24, 0xff7b29, 5.8, 1.24, 2.5);
+        this.triggerImpactLight(x, z, 0xff7b29, 13);
+        this.trauma = Math.min(1, this.trauma + 0.36);
+        this.cameraZoomTarget = -1.9;
+        this.cameraZoomHoldTimer = 0.16;
+        this.cameraRoll = (Math.random() > 0.5 ? 1 : -1) * 0.02;
+        break;
+      case 'skill_windup': {
+        this.sound.playEnemyWindup();
+        const primary = event.primaryColor ?? elemHex;
+        const secondary = event.secondaryColor ?? 0xffffff;
+        const dur = event.duration ?? 0.42;
+        const player = this.engine.getPrimaryPlayer();
+        this.skillVfx.spawnChargeRune(
+          x,
+          z,
+          event.radius ?? 4.8,
+          primary,
+          secondary,
+          dur,
+          event.vfxStyle === 'meteor',
+        );
+        // Arcane power aura spinning directly beneath the casting Spriteling
+        if (player) {
+          this.skillVfx.spawnRuneCircle(player.x, player.z, 2.2, primary, dur + 0.18, 4.2, 0.5, 1.15, 0.095);
+          this.triggerImpactLight(player.x, player.z, primary, 11);
+        }
+        this.skyMoodTimer = Math.max(this.skyMoodTimer, dur + 0.45);
+        // Dramatic camera PUSH IN on the caster while charging!
+        this.cameraZoomTarget = -4.2;
+        this.cameraZoomHoldTimer = dur + 0.08;
+        this.cameraFocusX = player ? player.x * 0.65 + x * 0.35 : x;
+        this.cameraFocusZ = player ? player.z * 0.65 + z * 0.35 : z;
+        this.cameraFocusWeight = 0.72;
+        this.trauma = Math.min(1, this.trauma + 0.35);
+        break;
+      }
+      case 'skill_cast': {
+        const primary = event.primaryColor ?? elemHex;
+        const secondary = event.secondaryColor ?? 0xffffff;
+        const radius = event.radius ?? 4.8;
+        this.sound.playHit(true, false);
+        this.sound.playFireCast(true);
+        this.skillVfx.triggerUltimateBurst(
+          x,
+          z,
+          radius,
+          primary,
+          secondary,
+          event.vfxStyle ?? 'meteor',
+        );
+        this.particlePool.spawnBurst(x, 1.0, z, 44, primary, 8.2, 1.55, 5.2);
+        this.particlePool.spawnBurst(x, 1.35, z, 28, secondary, 6.4, 1.25, 2.2);
+        this.triggerImpactLight(x, z, primary, 24);
+        this.skyMoodTimer = Math.max(this.skyMoodTimer, 0.62);
+        // Dramatic camera PUNCH BACK wide to frame the giant shockwave + earth-shaking rumble!
+        this.cameraZoomTarget = 2.6;
+        this.cameraZoomHoldTimer = 0.32;
+        this.cameraFocusX = x * 0.7;
+        this.cameraFocusZ = z * 0.7;
+        this.cameraFocusWeight = 0.62;
+        this.cameraRoll = (Math.random() > 0.5 ? 1 : -1) * 0.036;
+        this.trauma = 1.0;
+        const hexStr = `#${new THREE.Color(primary).getHexString()}`;
+        this.callbacks.onImpactFlash?.(hexStr, 1.0);
+        break;
+      }
+      case 'level_up': {
+        this.sound.playWaveClear();
+        const px = this.engine.getPrimaryPlayer()?.x ?? 0;
+        const pz = this.engine.getPrimaryPlayer()?.z ?? 0;
+        this.skillVfx.spawnRuneCircle(px, pz, 3.6, 0xffdf5c, 1.0, 2.8, 0.45, 1.08, 0.1);
+        this.skillVfx.spawnSkyPillar(px, pz, 1.8, 0xffdf5c, 0xffffff, 11, 0.55);
+        this.skillVfx.spawnStarFlare(px, 1.5, pz, 0xfff5a8, 3.4, 0.42, 0.9, false);
+        this.skillVfx.spawnShockwave(px, pz, 3.8, 0xffdf5c, 0xffffff, 2, 0.14, true);
+        this.particlePool.spawnBurst(px, 1.2, pz, 30, 0xffdf5c, 5.2, 1.15, -1.8);
+        this.triggerImpactLight(px, pz, 0xffdf5c, 16);
+        break;
+      }
+      case 'boss_spawned':
+        this.sound.playWaveClear();
+        this.skillVfx.triggerUltimateBurst(x, z, 4.4, 0xff5eb4, 0xffca4a, 'eclipse');
+        this.particlePool.spawnBurst(x, 1.3, z, 36, 0xff5eb4, 6.8, 1.5, 3.0);
+        this.triggerImpactLight(x, z, 0xff5eb4, 22);
+        this.skyMoodTimer = Math.max(this.skyMoodTimer, 0.85);
+        this.cameraZoomTarget = -2.8;
+        this.cameraZoomHoldTimer = 0.65;
+        this.cameraFocusX = x * 0.72;
+        this.cameraFocusZ = z * 0.72;
+        this.cameraFocusWeight = 0.68;
+        this.trauma = 0.78;
+        this.callbacks.onImpactFlash?.('#ff5eb4', 0.65);
+        break;
+      case 'boss_phase_changed':
+        this.sound.playEnemyWindup();
+        this.skillVfx.triggerUltimateBurst(x, z, 4.8, 0xffca4a, 0xff4c98, 'eclipse');
+        this.particlePool.spawnBurst(x, 1.4, z, 34, 0xffca4a, 7.0, 1.4, 2.0);
+        this.triggerImpactLight(x, z, 0xffca4a, 22);
+        this.skyMoodTimer = Math.max(this.skyMoodTimer, 0.68);
+        this.cameraZoomTarget = 2.2;
+        this.cameraZoomHoldTimer = 0.35;
+        this.cameraRoll = (Math.random() > 0.5 ? 1 : -1) * 0.03;
+        this.trauma = 0.85;
+        this.callbacks.onImpactFlash?.('#ffca4a', 0.75);
+        break;
+      case 'boss_slam':
+        this.sound.playHit(true, false);
+        this.skillVfx.triggerUltimateBurst(x, z, event.radius ?? 3.8, 0xff4c98, 0xffca4a, 'quake');
+        this.particlePool.spawnBurst(x, 0.35, z, 34, 0xff4c98, 7.2, 1.32, 3.5);
+        this.triggerImpactLight(x, z, 0xff4c98, 20);
+        this.cameraZoomTarget = 2.4;
+        this.cameraZoomHoldTimer = 0.3;
+        this.cameraRoll = (Math.random() > 0.5 ? 1 : -1) * 0.032;
+        this.trauma = 0.96;
+        this.callbacks.onImpactFlash?.('#ff4c98', 0.82);
+        break;
+      case 'reward_applied':
+        this.sound.playUiClick();
+        if (event.amount && event.amount > 0) {
+          this.particlePool.spawnBurst(x, 1.0, z, 16, 0x66db6e, 3.8, 1.05, -2.5);
+          this.skillVfx.spawnStarFlare(x, 1.4, z, 0x7ef58a, 2.0, 0.3, 0.8, false);
+          this.emitFloatingNumber(x, 2.2, z, event.amount, false, false, true);
+        }
+        break;
+      case 'wave_cleared':
+      case 'battle_victory':
+        this.sound.playWaveClear();
+        this.skillVfx.spawnStarFlare(0, 2.0, 0, 0x8ef09c, 4.2, 0.45, 0.9, false);
+        this.skillVfx.spawnShockwave(0, 0, 5.2, 0x66db6e, 0xffdf5c, 2, 0.14, true);
+        this.particlePool.spawnBurst(0, 1.5, 0, 36, 0x66db6e, 6.2, 1.25, 4.5);
+        this.triggerImpactLight(0, 0, 0x66db6e, 14);
+        break;
+      case 'battle_defeat':
+        this.sound.playDefeat();
+        break;
+    }
+  };
+
+  private triggerImpactLight(x: number, z: number, colorHex: number, intensity: number): void {
+    if (!this.impactLight) return;
+    this.impactLight.position.set(x, 2.6, z);
+    this.impactLight.color.setHex(colorHex);
+    this.impactLightIntensity = Math.max(this.impactLightIntensity, intensity);
+    this.impactLight.intensity = this.impactLightIntensity;
+  }
+
+  private emitFloatingNumber(
+    x: number,
+    y: number,
+    z: number,
+    amount: number,
+    isCrit: boolean,
+    isPlayerHurt: boolean,
+    isHeal: boolean,
+  ): void {
+    const width = this.mountEl.clientWidth || window.innerWidth;
+    const height = this.mountEl.clientHeight || window.innerHeight;
+    _projVec.set(x, y, z).project(this.camera);
+    if (_projVec.z < -1 || _projVec.z > 1) return;
+
+    const screenX = (_projVec.x * 0.5 + 0.5) * width + (Math.random() - 0.5) * 18;
+    const screenY = (-_projVec.y * 0.5 + 0.5) * height;
+
+    this.callbacks.onFloatingDamage({
+      id: this.floatSeq++,
+      screenX,
+      screenY,
+      amount: Math.round(amount),
+      isCrit,
+      isPlayerHurt,
+      isHeal,
+    });
+  }
+
+  private syncUnitRigs(dt = 0.016): void {
+    const units = this.engine.getUnits();
+    const activeIds = new Set<string>();
+    const time = this.engine.getSimTime();
+    const phase = this.engine.getPhase();
+
+    for (let i = 0; i < units.length; i++) {
+      const unit = units[i];
+      activeIds.add(unit.id);
+
+      let rig = this.unitRigs.get(unit.id);
+      if (!rig) {
+        rig =
+          unit.team === Team.PLAYER
+            ? buildModularPlushRig(
+                this.activeSpritelingId,
+                this.activeCustomization,
+                this.plushTextures,
+                this.textures.contactShadow,
+              )
+            : buildPlushShadowlingRig(
+                this.plushTextures,
+                this.textures.contactShadow,
+                unit.isBossScaled,
+                unit.archetype,
+              );
+        this.unitRigs.set(unit.id, rig);
+        this.scene.add(rig.root);
+      }
+
+      if (phase === GamePhase.CHARACTER_SELECT && unit.team === Team.PLAYER) {
+        rig.root.position.set(0, 0, 0);
+        rig.root.visible = true;
+        rig.bodyGroup.rotation.y = this.previewRotationY;
+        animatePlushShowcase(rig, this.previewAnimation, time, dt);
+      } else {
+        updatePlushCombatRig(rig, unit, time, this.engine.config.deathTransitionDuration);
+      }
+    }
+
+    for (const [id, rig] of this.unitRigs.entries()) {
+      if (!activeIds.has(id)) {
+        this.scene.remove(rig.root);
+        rig.dispose();
+        this.unitRigs.delete(id);
+      }
+    }
+  }
+
+  private updateCamera(dt: number, time: number): void {
+    const width = Math.max(1, this.mountEl.clientWidth || window.innerWidth);
+    const height = Math.max(1, this.mountEl.clientHeight || window.innerHeight);
+    const phase = this.engine.getPhase();
+
+    // Decay dynamic push-pull zoom rig back to neutral framing
+    if (this.cameraZoomHoldTimer > 0) {
+      this.cameraZoomHoldTimer = Math.max(0, this.cameraZoomHoldTimer - dt);
+    } else {
+      this.cameraZoomTarget = THREE.MathUtils.damp(this.cameraZoomTarget, 0, 5.5, dt);
+      this.cameraFocusWeight = THREE.MathUtils.damp(this.cameraFocusWeight, 0, 4.8, dt);
+    }
+    this.cameraZoomOffset = THREE.MathUtils.damp(
+      this.cameraZoomOffset,
+      this.cameraZoomTarget,
+      this.cameraZoomTarget < this.cameraZoomOffset ? 13.5 : 8.5,
+      dt,
+    );
+    this.cameraRoll = THREE.MathUtils.damp(this.cameraRoll, 0, 9.5, dt);
+
+    const targetFrustum = this.getFrustumSize(width, height);
+    const currentFrustum = this.camera.top - this.camera.bottom;
+    if (Math.abs(targetFrustum - currentFrustum) > 0.015) {
+      const next = THREE.MathUtils.damp(currentFrustum, targetFrustum, 10.5, dt);
+      const aspect = width / height;
+      this.camera.left = (-next * aspect) / 2;
+      this.camera.right = (next * aspect) / 2;
+      this.camera.top = next / 2;
+      this.camera.bottom = -next / 2;
+      this.camera.updateProjectionMatrix();
+    }
+
+    if (phase === GamePhase.MAIN_MENU) {
+      const orbitAngle = Math.sin(time * 0.22) * 0.3 + Math.PI * 0.25;
+      _desiredCamPos.set(Math.sin(orbitAngle) * 19, 14.5, Math.cos(orbitAngle) * 19);
+      _desiredLook.set(0, 0.9, -0.3);
+    } else if (phase === GamePhase.CHARACTER_SELECT) {
+      if (this.previewMode === 'ingame') {
+        _desiredCamPos.set(14.5, 14.5, 14.5);
+        _desiredLook.set(1.2, 0.7, 0);
+      } else {
+        const desktopOffset = width >= 960 ? 1.75 : 0;
+        const yOffset = width >= 960 ? 0.92 : -0.78;
+        _desiredCamPos.set(desktopOffset + 2.6, yOffset + (width >= 960 ? 2.8 : 2.1), 12.2);
+        _desiredLook.set(desktopOffset, yOffset, 0);
+      }
+      if (!this.isDragging) {
+        this.previewRotationY += this.dragVelocity;
+        this.dragVelocity *= Math.exp(-6 * dt);
+      }
+    } else {
+      const player = this.engine.getPrimaryPlayer();
+      const aliveEnemies = this.engine
+        .getUnits()
+        .filter((u) => u.team === Team.ENEMY && u.state !== UnitState.DEAD && u.state !== UnitState.DYING);
+
+      let targetX = player ? player.x * 0.42 : 0;
+      let targetZ = player ? player.z * 0.42 : 0;
+      if (player && aliveEnemies.length > 0) {
+        let ex = 0;
+        let ez = 0;
+        for (let i = 0; i < aliveEnemies.length; i++) {
+          ex += aliveEnemies[i].x;
+          ez += aliveEnemies[i].z;
+        }
+        ex /= aliveEnemies.length;
+        ez /= aliveEnemies.length;
+        targetX = (player.x * 0.55 + ex * 0.45) * 0.36;
+        targetZ = (player.z * 0.55 + ez * 0.45) * 0.36;
+      }
+
+      // Blend smoothly toward skill focus target during windup/detonation!
+      targetX = THREE.MathUtils.lerp(targetX, this.cameraFocusX, this.cameraFocusWeight);
+      targetZ = THREE.MathUtils.lerp(targetZ, this.cameraFocusZ, this.cameraFocusWeight);
+
+      _desiredLook.set(targetX, 0.75, targetZ - 0.3);
+      _desiredCamPos.set(targetX + 15.0, 15.8, targetZ + 16.0);
+    }
+
+    const dampSpeed = phase === GamePhase.CHARACTER_SELECT ? 10.5 : 8.2;
+    const alpha = 1 - Math.exp(-dampSpeed * dt);
+    this.camera.position.lerp(_desiredCamPos, alpha);
+    _camTarget.lerp(_desiredLook, alpha);
+
+    let shakeX = 0;
+    let shakeY = 0;
+    if (this.trauma > 0.001) {
+      const mag = this.trauma * this.trauma * 0.62;
+      shakeX = (Math.random() * 2 - 1) * mag;
+      shakeY = (Math.random() * 2 - 1) * mag;
+      this.trauma = Math.max(0, this.trauma - dt * 2.25);
+    }
+
+    this.camera.lookAt(_camTarget.x + shakeX, _camTarget.y + shakeY, _camTarget.z);
+    if (Math.abs(this.cameraRoll) > 0.0005) {
+      this.camera.rotateZ(this.cameraRoll);
+    }
+    this.keyLight.target.position.set(_camTarget.x, 0, _camTarget.z);
+    this.keyLight.target.updateMatrixWorld();
+  }
+
+  private updateCustomEffectParticles(dt: number): void {
+    const fx = this.activeCustomization.effect;
+    if (fx !== 'floating_particles' && fx !== 'walking_trail' && fx !== 'victory_confetti') return;
+
+    this.effectParticleTimer += dt;
+    if (this.effectParticleTimer < 0.28) return;
+    this.effectParticleTimer = 0;
+
+    const player = this.engine.getPrimaryPlayer();
+    if (!player || player.state === UnitState.DEAD) return;
+    if (fx === 'walking_trail' && player.state !== UnitState.MOVING && this.engine.getPhase() !== GamePhase.CHARACTER_SELECT) {
+      return;
+    }
+
+    const profile = getCharacterById(this.activeSpritelingId);
+    const col =
+      fx === 'victory_confetti'
+        ? [0x66db6e, 0xffd15c, 0xff8ab8, 0x66b8ff][Math.floor(Math.random() * 4)]
+        : new THREE.Color(profile.elementColorHex).getHex();
+
+    const angle = Math.random() * Math.PI * 2;
+    const rad = fx === 'walking_trail' ? 0.55 + Math.random() * 0.4 : 1.02 + Math.random() * 0.35;
+    this.particlePool.spawnBurst(
+      player.x + Math.cos(angle) * rad,
+      fx === 'walking_trail' ? 0.22 : 0.95 + Math.random() * 0.45,
+      player.z + Math.sin(angle) * rad,
+      fx === 'victory_confetti' ? 3 : 2,
+      col,
+      fx === 'walking_trail' ? 1.0 : 1.5,
+      0.52,
+      fx === 'victory_confetti' ? 2.4 : -0.5,
+    );
+  }
+
+  private pushHudSnapshot(force = false): void {
+    const snap = this.engine.getHudSnapshot(this.arenaError);
+    const bossHp = snap.boss?.hp ?? -1;
+    const bossPhase = snap.boss?.phaseNumber ?? -1;
+    const eqCount = Object.keys(snap.equipped).length;
+    const invCount = snap.inventory.length;
+    const skillBanner = snap.skillBannerName ?? '';
+    const changed =
+      force ||
+      snap.phase !== this.lastPhase ||
+      snap.playerHp !== this.lastPlayerHp ||
+      snap.gold !== this.lastGold ||
+      snap.waveNumber !== this.lastWave ||
+      snap.enemiesRemaining !== this.lastEnemyCount ||
+      snap.activeEnemyHp !== this.lastEnemyHp ||
+      snap.activeEnemyName !== this.lastEnemyName ||
+      snap.combatStatus !== this.lastCombatStatus ||
+      snap.level !== this.lastLevel ||
+      snap.xp !== this.lastXp ||
+      bossHp !== this.lastBossHp ||
+      bossPhase !== this.lastBossPhase ||
+      snap.lastGoldGainSeq !== this.lastGoldSeq ||
+      eqCount !== this.lastEqCount ||
+      invCount !== this.lastInvCount ||
+      snap.skillCooldownRemaining !== this.lastSkillCd ||
+      snap.skillReady !== this.lastSkillReady ||
+      skillBanner !== this.lastSkillBanner ||
+      snap.skillAutoCast !== this.lastSkillAuto;
+
+    if (changed) {
+      this.lastPhase = snap.phase;
+      this.lastPlayerHp = snap.playerHp;
+      this.lastGold = snap.gold;
+      this.lastWave = snap.waveNumber;
+      this.lastEnemyCount = snap.enemiesRemaining;
+      this.lastEnemyHp = snap.activeEnemyHp;
+      this.lastEnemyName = snap.activeEnemyName;
+      this.lastCombatStatus = snap.combatStatus;
+      this.lastLevel = snap.level;
+      this.lastXp = snap.xp;
+      this.lastBossHp = bossHp;
+      this.lastBossPhase = bossPhase;
+      this.lastGoldSeq = snap.lastGoldGainSeq;
+      this.lastEqCount = eqCount;
+      this.lastInvCount = invCount;
+      this.lastSkillCd = snap.skillCooldownRemaining;
+      this.lastSkillReady = snap.skillReady;
+      this.lastSkillBanner = skillBanner;
+      this.lastSkillAuto = snap.skillAutoCast;
+      this.callbacks.onHudUpdate(snap);
+    }
+  }
+
+  public syncNow(): void {
+    this.syncUnitRigs();
+    this.projectilePool.sync(this.engine.getProjectiles(), this.engine.getSimTime());
+    this.pushHudSnapshot(true);
+  }
+
+  private afterDraw(cb: () => void): void {
+    if (!this.renderer || this.disposed) return;
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    if (!gl || typeof gl.fenceSync !== 'function') {
+      this.frameId = window.setTimeout(cb, 80);
+      return;
+    }
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    const poll = () => {
+      if (this.disposed) {
+        if (sync) gl.deleteSync(sync);
+        return;
+      }
+      const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+      if (state === gl.UNSIGNALED) {
+        this.frameId = window.setTimeout(poll, 5);
+      } else {
+        if (sync) gl.deleteSync(sync);
+        this.frameId = window.setTimeout(cb, 80);
+      }
+    };
+    this.frameId = window.setTimeout(poll, 5);
+  }
+
+  private scheduleNextFrame(): void {
+    if (this.disposed) return;
+    if (this.isSoftwareGl) {
+      this.afterDraw(this.tick);
+    } else {
+      this.frameId = requestAnimationFrame(this.tick);
+    }
+  }
+
+  private tick = (): void => {
+    if (this.disposed) return;
+
+    const now = performance.now();
+    const rawDt = Math.min((now - this.lastTimestamp) / 1000, 0.05);
+    this.lastTimestamp = now;
+
+    if (!this.contextLost && this.renderer) {
+      this.engine.update(rawDt);
+      const time = this.engine.getSimTime();
+
+      this.arena.update(time);
+      this.syncUnitRigs(rawDt);
+      this.updateCustomEffectParticles(rawDt);
+      this.projectilePool.sync(this.engine.getProjectiles(), time);
+      this.particlePool.update(rawDt);
+      this.skillVfx.update(rawDt);
+      this.updateCamera(rawDt, time);
+
+      // Decay dynamic impact light & subtle dramatic sky dim for Ultimate/Boss moments
+      if (this.impactLight && this.impactLightIntensity > 0.05) {
+        this.impactLightIntensity = THREE.MathUtils.damp(this.impactLightIntensity, 0, 7.5, rawDt);
+        this.impactLight.intensity = this.impactLightIntensity;
+      } else if (this.impactLight) {
+        this.impactLight.intensity = 0;
+        this.impactLightIntensity = 0;
+      }
+      if (this.skyMoodTimer > 0) {
+        this.skyMoodTimer = Math.max(0, this.skyMoodTimer - rawDt);
+      }
+      if (this.scene.background instanceof THREE.Color) {
+        const targetBg = this.skyMoodTimer > 0 ? this.dimSkyColor : this.baseSkyColor;
+        this.scene.background.lerp(targetBg, 1 - Math.exp(-8 * rawDt));
+      }
+
+      this.renderer.render(this.scene, this.camera);
+
+      this.hudThrottleTimer += rawDt;
+      if (this.hudThrottleTimer >= 0.1) {
+        this.hudThrottleTimer = 0;
+        this.pushHudSnapshot(false);
+      } else {
+        this.pushHudSnapshot(false);
+      }
+    }
+
+    this.scheduleNextFrame();
+  };
+
+  public dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.frameId);
+    window.clearTimeout(this.frameId);
+    window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('pointermove', this.handlePointerMove);
+    window.removeEventListener('pointerup', this.handlePointerUp);
+    this.resizeObserver?.disconnect();
+    this.unsubscribeEngine?.();
+
+    this.unitRigs.forEach((rig) => {
+      this.scene?.remove(rig.root);
+      rig.dispose();
+    });
+    this.unitRigs.clear();
+
+    this.projectilePool?.dispose();
+    this.particlePool?.dispose();
+    this.skillVfx?.dispose();
+    this.arena?.dispose();
+    this.vfxTextures?.dispose();
+    this.plushTextures?.dispose();
+    this.textures?.dispose();
+
+    if (this.renderer) {
+      this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+      this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
+      this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
+      this.renderer.domElement.removeEventListener('wheel', this.handleWheel);
+      this.renderer.dispose();
+      if (this.renderer.domElement.parentNode === this.mountEl) {
+        this.mountEl.removeChild(this.renderer.domElement);
+      }
+      this.renderer = null;
+    }
+  }
+}

@@ -1,0 +1,632 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BattleHUD, type ImpactFlashState } from './components/BattleHUD';
+import { CustomizationStudio } from './components/CustomizationStudio';
+import { EquipmentInventoryModal } from './components/EquipmentInventoryModal';
+import { LevelUpModal } from './components/LevelUpModal';
+import { MainMenu } from './components/MainMenu';
+import { ShopModal } from './components/ShopModal';
+import { StatusModals } from './components/StatusModals';
+import { SoundEngine } from './game/audio';
+import { CombatEngine } from './game/combatEngine';
+import { getDefaultCustomization } from './game/data/characters';
+import {
+  loadSavedCustomizations,
+  saveCustomizations,
+  type CharacterCustomization,
+  type PlushAnimationState,
+} from './game/data/customization';
+import {
+  clearRunSnapshot,
+  loadPersistentRecords,
+  loadRunSnapshot,
+  savePersistentRecords,
+  saveRunSnapshot,
+} from './game/saveSystem';
+import { GameRenderer } from './game/scene/gameRenderer';
+import {
+  GamePhase,
+  type EquipmentSlot,
+  type FloatingDamageEvent,
+  type HudSnapshot,
+} from './game/types';
+
+function toBodyDatasetState(phase: GamePhase): string {
+  if (phase === GamePhase.VICTORY || phase === GamePhase.DEFEAT) return 'gameover';
+  return phase;
+}
+
+export default function App() {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<CombatEngine | null>(null);
+  const soundRef = useRef<SoundEngine | null>(null);
+  const rendererRef = useRef<GameRenderer | null>(null);
+  const wasBattleBeforeInvRef = useRef(false);
+
+  const [customizationsByChar, setCustomizationsByChar] = useState<
+    Record<string, CharacterCustomization>
+  >(() => loadSavedCustomizations());
+
+  const [previewAnimation, setPreviewAnimation] = useState<PlushAnimationState>('idle');
+  const [previewMode, setPreviewMode] = useState<'studio' | 'ingame'>('studio');
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [savedRunWave, setSavedRunWave] = useState<number | null>(() => loadRunSnapshot()?.waveNumber ?? null);
+
+  const [hud, setHud] = useState<HudSnapshot>(() => {
+    const tempEngine = new CombatEngine();
+    tempEngine.setRecords(loadPersistentRecords());
+    const saved = loadRunSnapshot();
+    tempEngine.setHasSavedRun(Boolean(saved));
+    return tempEngine.getHudSnapshot();
+  });
+  const [floatingDamages, setFloatingDamages] = useState<FloatingDamageEvent[]>([]);
+  const [impactFlash, setImpactFlash] = useState<ImpactFlashState | null>(null);
+  const impactSeqRef = useRef(0);
+  const impactTimerRef = useRef<number | null>(null);
+
+  const activeCustomization =
+    customizationsByChar[hud.selectedCharacterId] ??
+    getDefaultCustomization(hud.selectedCharacterId);
+
+  const persistCurrentRun = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const snap = engine.exportRunSave();
+    saveRunSnapshot(snap);
+    engine.setHasSavedRun(true);
+    setSavedRunWave(snap.waveNumber);
+  }, []);
+
+  useEffect(() => {
+    document.body.dataset.state = toBodyDatasetState(hud.phase);
+    if (hud.phase === GamePhase.DEFEAT || hud.phase === GamePhase.VICTORY) {
+      savePersistentRecords(hud.records);
+      clearRunSnapshot();
+      setSavedRunWave(null);
+      engineRef.current?.setHasSavedRun(false);
+    }
+  }, [hud.phase, hud.records]);
+
+  // Mount Three.js renderer ONCE
+  useEffect(() => {
+    const mountEl = mountRef.current;
+    if (!mountEl) return;
+
+    const engine = new CombatEngine();
+    engine.setRecords(loadPersistentRecords());
+    const savedRun = loadRunSnapshot();
+    engine.setHasSavedRun(Boolean(savedRun));
+
+    const sound = new SoundEngine();
+
+    engineRef.current = engine;
+    soundRef.current = sound;
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('autostart') === '1') {
+      engine.startNewRun(params.get('char') || 'ignis');
+      const waveParam = Number(params.get('wave'));
+      if (Number.isFinite(waveParam) && waveParam >= 2) {
+        engine.startWaveForTesting(Math.floor(waveParam));
+      }
+      if (params.get('levelup') === '1') {
+        engine.grantXp(200);
+      }
+      if (params.get('shop') === '1') {
+        engine.addGold(240, undefined, undefined, false);
+        engine.openEquipmentShop();
+      }
+    }
+
+    const renderer = new GameRenderer(mountEl, engine, sound, {
+      onHudUpdate: (snapshot) => {
+        setHud(snapshot);
+      },
+      onFloatingDamage: (evt) => {
+        setFloatingDamages((prev) => [...prev.slice(-11), evt]);
+        window.setTimeout(() => {
+          setFloatingDamages((prev) => prev.filter((item) => item.id !== evt.id));
+        }, 900);
+      },
+      onImpactFlash: (colorHex, intensity) => {
+        impactSeqRef.current += 1;
+        const seq = impactSeqRef.current;
+        setImpactFlash({ colorHex, intensity, seq });
+        if (impactTimerRef.current !== null) {
+          window.clearTimeout(impactTimerRef.current);
+        }
+        impactTimerRef.current = window.setTimeout(() => {
+          setImpactFlash((curr) => (curr && curr.seq === seq ? null : curr));
+        }, 480);
+      },
+    });
+    rendererRef.current = renderer;
+
+    const savedLook = loadSavedCustomizations();
+    const initialChar = engine.getHudSnapshot().selectedCharacterId;
+    renderer.setCustomization(
+      initialChar,
+      savedLook[initialChar] ?? getDefaultCustomization(initialChar),
+    );
+
+    if (params.get('autostart') === '1' && params.get('skill') === '1') {
+      // Advance briefly so wave 10 Boss spawns before triggering the signature Ultimate
+      for (let i = 0; i < 42; i++) engine.fixedStep(1 / 60);
+      engine.triggerPlayerSkill(true);
+      if (params.get('burst') === '1') {
+        for (let i = 0; i < 28; i++) engine.fixedStep(1 / 60);
+      }
+      renderer.syncNow();
+    }
+
+    return () => {
+      if (impactTimerRef.current !== null) {
+        window.clearTimeout(impactTimerRef.current);
+        impactTimerRef.current = null;
+      }
+      renderer.dispose();
+      sound.dispose();
+      rendererRef.current = null;
+      engineRef.current = null;
+      soundRef.current = null;
+    };
+  }, []);
+
+  const unlockAndClick = useCallback(() => {
+    soundRef.current?.unlock();
+    soundRef.current?.playUiClick();
+  }, []);
+
+  const handleOpenCustomization = useCallback(() => {
+    unlockAndClick();
+    setInventoryOpen(false);
+    setPreviewMode('studio');
+    rendererRef.current?.setPreviewMode('studio');
+    rendererRef.current?.resetPreviewCamera();
+    engineRef.current?.openCharacterSelect();
+    rendererRef.current?.syncNow();
+  }, [unlockAndClick]);
+
+  const handleStartBattle = useCallback(() => {
+    unlockAndClick();
+    setInventoryOpen(false);
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    setFloatingDamages([]);
+    const charId = engineRef.current?.getHudSnapshot().selectedCharacterId ?? 'ignis';
+    const look = customizationsByChar[charId] ?? getDefaultCustomization(charId);
+    rendererRef.current?.setCustomization(charId, look);
+    engineRef.current?.startNewRun(charId);
+    persistCurrentRun();
+    rendererRef.current?.syncNow();
+  }, [unlockAndClick, customizationsByChar, persistCurrentRun]);
+
+  const handleContinueSavedRun = useCallback(() => {
+    unlockAndClick();
+    const saved = loadRunSnapshot();
+    if (!saved || !engineRef.current) return;
+    setInventoryOpen(false);
+    setFloatingDamages([]);
+    const look =
+      customizationsByChar[saved.selectedCharacterId] ??
+      getDefaultCustomization(saved.selectedCharacterId);
+    rendererRef.current?.setCustomization(saved.selectedCharacterId, look);
+    engineRef.current.loadFromRunSave(saved);
+    rendererRef.current?.syncNow();
+  }, [unlockAndClick, customizationsByChar]);
+
+  const handleSelectCharacter = useCallback(
+    (id: string) => {
+      unlockAndClick();
+      const look = customizationsByChar[id] ?? getDefaultCustomization(id);
+      engineRef.current?.selectCharacter(id);
+      rendererRef.current?.setCustomization(id, look);
+      rendererRef.current?.syncNow();
+    },
+    [unlockAndClick, customizationsByChar],
+  );
+
+  const handleChangeCustomization = useCallback(
+    (next: CharacterCustomization) => {
+      const charId = hud.selectedCharacterId;
+      setCustomizationsByChar((prev) => ({ ...prev, [charId]: next }));
+      rendererRef.current?.setCustomization(charId, next);
+    },
+    [hud.selectedCharacterId],
+  );
+
+  const handleApplyCustomization = useCallback(() => {
+    unlockAndClick();
+    saveCustomizations(customizationsByChar);
+  }, [unlockAndClick, customizationsByChar]);
+
+  const handleResetLook = useCallback(() => {
+    unlockAndClick();
+    const charId = hud.selectedCharacterId;
+    const defaults = getDefaultCustomization(charId);
+    setCustomizationsByChar((prev) => ({ ...prev, [charId]: defaults }));
+    rendererRef.current?.setCustomization(charId, defaults);
+  }, [unlockAndClick, hud.selectedCharacterId]);
+
+  const handleChangeAnimation = useCallback(
+    (anim: PlushAnimationState) => {
+      unlockAndClick();
+      setPreviewAnimation(anim);
+      rendererRef.current?.setPreviewAnimation(anim);
+    },
+    [unlockAndClick],
+  );
+
+  const handleChangePreviewMode = useCallback(
+    (mode: 'studio' | 'ingame') => {
+      unlockAndClick();
+      setPreviewMode(mode);
+      rendererRef.current?.setPreviewMode(mode);
+    },
+    [unlockAndClick],
+  );
+
+  const handleRotateLeft = useCallback(() => {
+    rendererRef.current?.rotatePreviewBy(-0.55);
+  }, []);
+
+  const handleRotateRight = useCallback(() => {
+    rendererRef.current?.rotatePreviewBy(0.55);
+  }, []);
+
+  const handleResetView = useCallback(() => {
+    unlockAndClick();
+    rendererRef.current?.resetPreviewCamera();
+  }, [unlockAndClick]);
+
+  const handleTogglePause = useCallback(() => {
+    unlockAndClick();
+    if (inventoryOpen) {
+      setInventoryOpen(false);
+    }
+    engineRef.current?.togglePause();
+    rendererRef.current?.syncNow();
+  }, [unlockAndClick, inventoryOpen]);
+
+  const handleCycleSpeed = useCallback(() => {
+    unlockAndClick();
+    engineRef.current?.cycleSpeed();
+    rendererRef.current?.syncNow();
+  }, [unlockAndClick]);
+
+  const handleToggleMute = useCallback(() => {
+    soundRef.current?.unlock();
+    const nextMuted = engineRef.current?.toggleMute() ?? false;
+    soundRef.current?.setMuted(nextMuted);
+    if (!nextMuted) soundRef.current?.playUiClick();
+    rendererRef.current?.syncNow();
+  }, []);
+
+  const handleCastSkill = useCallback(() => {
+    soundRef.current?.unlock();
+    if (engineRef.current?.triggerPlayerSkill(false)) {
+      soundRef.current?.playUiClick();
+      rendererRef.current?.syncNow();
+    }
+  }, []);
+
+  const handleToggleSkillAuto = useCallback(() => {
+    unlockAndClick();
+    engineRef.current?.toggleSkillAutoCast();
+    rendererRef.current?.syncNow();
+  }, [unlockAndClick]);
+
+  const handleChooseReward = useCallback(
+    (rewardId: string, openShop: boolean) => {
+      unlockAndClick();
+      engineRef.current?.applyRewardAndAdvance(rewardId, openShop);
+      persistCurrentRun();
+      rendererRef.current?.syncNow();
+    },
+    [unlockAndClick, persistCurrentRun],
+  );
+
+  const handleSelectUpgrade = useCallback(
+    (upgradeId: string) => {
+      unlockAndClick();
+      engineRef.current?.selectUpgrade(upgradeId);
+      persistCurrentRun();
+      rendererRef.current?.syncNow();
+    },
+    [unlockAndClick, persistCurrentRun],
+  );
+
+  const handleBuyOffer = useCallback(
+    (offerId: string) => {
+      unlockAndClick();
+      engineRef.current?.buyShopOffer(offerId);
+      persistCurrentRun();
+      rendererRef.current?.syncNow();
+    },
+    [unlockAndClick, persistCurrentRun],
+  );
+
+  const handleRerollShop = useCallback(() => {
+    unlockAndClick();
+    engineRef.current?.rerollShop();
+    rendererRef.current?.syncNow();
+  }, [unlockAndClick]);
+
+  const handleShopNextWave = useCallback(() => {
+    unlockAndClick();
+    engineRef.current?.advanceToNextWave();
+    persistCurrentRun();
+    rendererRef.current?.syncNow();
+  }, [unlockAndClick, persistCurrentRun]);
+
+  const handleOpenInventory = useCallback(() => {
+    unlockAndClick();
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (engine.isBattlePhase()) {
+      wasBattleBeforeInvRef.current = true;
+      engine.pause();
+    } else {
+      wasBattleBeforeInvRef.current = false;
+    }
+    setInventoryOpen(true);
+    rendererRef.current?.syncNow();
+  }, [unlockAndClick]);
+
+  const handleCloseInventory = useCallback(() => {
+    unlockAndClick();
+    setInventoryOpen(false);
+    if (wasBattleBeforeInvRef.current) {
+      wasBattleBeforeInvRef.current = false;
+      engineRef.current?.resume();
+    }
+    rendererRef.current?.syncNow();
+  }, [unlockAndClick]);
+
+  const handleEquipItem = useCallback(
+    (itemId: string) => {
+      unlockAndClick();
+      engineRef.current?.equipItem(itemId);
+      persistCurrentRun();
+      rendererRef.current?.syncNow();
+    },
+    [unlockAndClick, persistCurrentRun],
+  );
+
+  const handleUnequipSlot = useCallback(
+    (slot: EquipmentSlot) => {
+      unlockAndClick();
+      engineRef.current?.unequipSlot(slot);
+      persistCurrentRun();
+      rendererRef.current?.syncNow();
+    },
+    [unlockAndClick, persistCurrentRun],
+  );
+
+  const handleUpgradeItem = useCallback(
+    (itemId: string) => {
+      unlockAndClick();
+      engineRef.current?.upgradeEquipment(itemId);
+      persistCurrentRun();
+      rendererRef.current?.syncNow();
+    },
+    [unlockAndClick, persistCurrentRun],
+  );
+
+  const handleSellItem = useCallback(
+    (itemId: string) => {
+      unlockAndClick();
+      engineRef.current?.sellEquipment(itemId);
+      persistCurrentRun();
+      rendererRef.current?.syncNow();
+    },
+    [unlockAndClick, persistCurrentRun],
+  );
+
+  const handleReturnToMenu = useCallback(() => {
+    unlockAndClick();
+    setInventoryOpen(false);
+    setFloatingDamages([]);
+    engineRef.current?.returnToMenu();
+    rendererRef.current?.syncNow();
+  }, [unlockAndClick]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      const phase = engine.getPhase();
+
+      if (e.key === 'm' || e.key === 'M') {
+        handleToggleMute();
+        return;
+      }
+
+      if (phase === GamePhase.MAIN_MENU && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        handleOpenCustomization();
+        return;
+      }
+
+      if (
+        (phase === GamePhase.VICTORY || phase === GamePhase.DEFEAT) &&
+        (e.key === 'Enter' || e.key === ' ')
+      ) {
+        e.preventDefault();
+        handleStartBattle();
+        return;
+      }
+
+      if (
+        (engine.isBattlePhase() || phase === GamePhase.PAUSED) &&
+        (e.key === 'p' || e.key === 'P' || e.key === 'Escape')
+      ) {
+        e.preventDefault();
+        if (inventoryOpen) {
+          handleCloseInventory();
+        } else {
+          handleTogglePause();
+        }
+        return;
+      }
+
+      if ((e.key === 'i' || e.key === 'I') && (engine.isBattlePhase() || phase === GamePhase.EQUIPMENT_SHOP)) {
+        e.preventDefault();
+        if (inventoryOpen) {
+          handleCloseInventory();
+        } else {
+          handleOpenInventory();
+        }
+        return;
+      }
+
+      if (engine.isBattlePhase() && (e.key === 'q' || e.key === 'Q')) {
+        e.preventDefault();
+        handleCastSkill();
+        return;
+      }
+
+      if (engine.isBattlePhase() && (e.key === '1' || e.key === '2' || e.key === '3')) {
+        engine.setSpeedMultiplier(Number(e.key) as 1 | 2 | 3);
+        rendererRef.current?.syncNow();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    handleOpenCustomization,
+    handleStartBattle,
+    handleToggleMute,
+    handleTogglePause,
+    handleOpenInventory,
+    handleCloseInventory,
+    handleCastSkill,
+    inventoryOpen,
+  ]);
+
+  const showBattleHud =
+    hud.phase === GamePhase.BATTLE ||
+    hud.phase === GamePhase.BOSS_BATTLE ||
+    hud.phase === GamePhase.PAUSED ||
+    hud.phase === GamePhase.LEVEL_UP_SELECTION ||
+    hud.phase === GamePhase.WAVE_REWARD ||
+    hud.phase === GamePhase.EQUIPMENT_SHOP;
+
+  return (
+    <main className="relative h-full w-full overflow-hidden bg-[#95b2dc]">
+      {/* Isolated WebGL canvas mount container */}
+      <div
+        ref={mountRef}
+        className="absolute inset-0 h-full w-full"
+        aria-label="Spriteling Arena 3D battleground"
+      />
+
+      {hud.arenaError && (
+        <div
+          role="alert"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-[#1c243d]/92 p-6 text-center"
+        >
+          <div className="max-w-sm rounded-2xl border border-[#5a6d9c] bg-[#222c4a] p-6">
+            <h2 className="font-display text-xl font-bold text-white">Display Interrupted</h2>
+            <p className="mt-2 text-sm text-[#c8d5f0]">{hud.arenaError}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-4 min-h-[44px] rounded-xl bg-[#62d672] px-5 py-2 text-sm font-bold text-[#102419] cursor-pointer"
+            >
+              Reload Arena
+            </button>
+          </div>
+        </div>
+      )}
+
+      {hud.phase === GamePhase.MAIN_MENU && (
+        <MainMenu
+          bestWave={hud.records.highestWave}
+          hasSavedRun={Boolean(savedRunWave)}
+          savedWave={savedRunWave ?? 1}
+          onPlay={handleOpenCustomization}
+          onQuickStart={handleStartBattle}
+          onContinueRun={handleContinueSavedRun}
+        />
+      )}
+
+      {hud.phase === GamePhase.CHARACTER_SELECT && (
+        <CustomizationStudio
+          selectedCharacterId={hud.selectedCharacterId}
+          customization={activeCustomization}
+          previewAnimation={previewAnimation}
+          previewMode={previewMode}
+          onSelectCharacter={handleSelectCharacter}
+          onChangeCustomization={handleChangeCustomization}
+          onApply={handleApplyCustomization}
+          onResetLook={handleResetLook}
+          onChangeAnimation={handleChangeAnimation}
+          onChangePreviewMode={handleChangePreviewMode}
+          onRotateLeft={handleRotateLeft}
+          onRotateRight={handleRotateRight}
+          onResetView={handleResetView}
+          onStartBattle={handleStartBattle}
+          onBack={handleReturnToMenu}
+        />
+      )}
+
+      {showBattleHud && (
+        <BattleHUD
+          hud={hud}
+          customization={activeCustomization}
+          floatingDamages={floatingDamages}
+          impactFlash={impactFlash}
+          onTogglePause={handleTogglePause}
+          onCycleSpeed={handleCycleSpeed}
+          onToggleMute={handleToggleMute}
+          onOpenInventory={handleOpenInventory}
+          onCastSkill={handleCastSkill}
+          onToggleSkillAuto={handleToggleSkillAuto}
+        />
+      )}
+
+      {hud.phase === GamePhase.LEVEL_UP_SELECTION && (
+        <LevelUpModal
+          level={hud.level}
+          pendingCount={hud.pendingLevelUps}
+          choices={hud.levelUpChoices}
+          appliedUpgrades={hud.selectedUpgrades}
+          onSelect={handleSelectUpgrade}
+        />
+      )}
+
+      {hud.phase === GamePhase.EQUIPMENT_SHOP && !inventoryOpen && (
+        <ShopModal
+          hud={hud}
+          onBuyOffer={handleBuyOffer}
+          onReroll={handleRerollShop}
+          onOpenInventory={handleOpenInventory}
+          onNextWave={handleShopNextWave}
+        />
+      )}
+
+      {inventoryOpen && (
+        <EquipmentInventoryModal
+          hud={hud}
+          onEquip={handleEquipItem}
+          onUnequip={handleUnequipSlot}
+          onUpgrade={handleUpgradeItem}
+          onSell={handleSellItem}
+          onClose={handleCloseInventory}
+        />
+      )}
+
+      {!inventoryOpen && (
+        <StatusModals
+          hud={hud}
+          onResume={handleTogglePause}
+          onRestart={handleStartBattle}
+          onMainMenu={handleReturnToMenu}
+          onChooseReward={handleChooseReward}
+        />
+      )}
+    </main>
+  );
+}

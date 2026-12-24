@@ -1,0 +1,6 @@
+{
+  "name": "Spriteling Arena",
+  "description": "A stylized 3D isometric auto-battler roguelite prototype built with Three.js.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

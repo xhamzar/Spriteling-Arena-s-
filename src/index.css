@@ -1,0 +1,189 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cinzel", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --color-ember: #f26419;
+  --color-amber-gold: #f6b33c;
+  --color-obsidian: #1f1b24;
+  --color-stone: #302a36;
+  --color-ivory: #f7f2ea;
+  --color-shadow-violet: #8b3dff;
+  /* Studio design tokens — single mint-green accent, soft slate surfaces */
+  --color-studio-bg: #1d253d;
+  --color-studio-card: #263150;
+  --color-studio-border: #4f618d;
+  --color-studio-accent: #5cd66e;
+  --color-studio-accent-dark: #11291a;
+  --color-studio-text: #f3f6fc;
+  --color-studio-muted: #b4c3e0;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background-color: #9dc2ed;
+    color: #f7f2ea;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  button:focus-visible {
+    outline: 2px solid #5cd66e;
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-text-shadow {
+  text-shadow: 0 2px 6px rgba(24, 34, 62, 0.55);
+}
+
+.safe-studio-pad {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes floatDamage {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.75);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, -10px) scale(1.12);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -38px) scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50px) scale(0.85);
+  }
+}
+
+.animate-float-damage {
+  animation: floatDamage 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes skillImpactFlash {
+  0% {
+    opacity: 0.92;
+  }
+  20% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes skillSpeedlines {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  18% {
+    opacity: 0.9;
+    transform: scale(1.0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.24);
+  }
+}
+
+@keyframes skillBannerSlam {
+  0% {
+    opacity: 0.92;
+    transform: translateY(-8px) scale(1.18) skewX(-6deg);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(0) scale(0.98) skewX(-6deg);
+  }
+  24% {
+    opacity: 1;
+    transform: translateY(0) scale(1) skewX(-6deg);
+  }
+  84% {
+    opacity: 1;
+    transform: translateY(0) scale(1) skewX(-6deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.94) skewX(-6deg);
+  }
+}
+
+@keyframes skillReadyPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 18px var(--skill-glow, rgba(255, 120, 48, 0.55)), 0 6px 20px rgba(8, 12, 26, 0.6);
+  }
+  50% {
+    transform: scale(1.045);
+    box-shadow: 0 0 28px var(--skill-glow, rgba(255, 120, 48, 0.9)), 0 8px 26px rgba(8, 12, 26, 0.68);
+  }
+}
+
+.animate-skill-flash {
+  animation: skillImpactFlash 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-skill-speedlines {
+  animation: skillSpeedlines 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-skill-banner {
+  animation: skillBannerSlam 1.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-skill-ready {
+  animation: skillReadyPulse 1.35s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-damage {
+    animation-duration: 0.35s;
+  }
+  .animate-skill-flash,
+  .animate-skill-speedlines {
+    animation-duration: 0.28s;
+  }
+  .animate-skill-banner {
+    animation: none;
+    opacity: 1;
+    transform: skewX(-6deg);
+  }
+  .animate-skill-ready {
+    animation: none;
+  }
+}
+
