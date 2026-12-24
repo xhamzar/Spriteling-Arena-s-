@@ -22,6 +22,7 @@ import {
   HeadwearPreviewSvg,
 } from './CosmeticPreviews';
 import { UiIcon, uiPalette, type UiIconName } from './Icons';
+import { GameIcon } from './ItemIcons';
 import { PlushPortraitSvg } from './PlushPortraitSvg';
 
 type StudioTab = 'costume' | 'accessories' | 'colors' | 'effects';
@@ -192,10 +193,11 @@ export function CustomizationStudio({
                         })}
                         className="ui-card">
                         {selected && <span className="ui-check"><UiIcon name="plush-check" /></span>}
-                        <PlushPortraitSvg spritelingId={profile.id}
-                          bodyColor={customization.bodyColor} faceColor={customization.faceColor}
-                          costumeColor={item.accentHex} costume={item.id}
-                          expression={customization.expression} className="w-12 h-12" />
+                        <GameIcon id={`costume_${item.id}`} className="w-12 h-12 rounded-[22%]"
+                          fallback={<PlushPortraitSvg spritelingId={profile.id}
+                            bodyColor={customization.bodyColor} faceColor={customization.faceColor}
+                            costumeColor={item.accentHex} costume={item.id}
+                            expression={customization.expression} className="w-12 h-12" />} />
                       </button>
                     );
                   })}
@@ -212,8 +214,9 @@ export function CustomizationStudio({
                         aria-label={`Headwear ${hw.name} (${hw.rarity})`} title={`${hw.name} · ${hw.rarity}`}
                         onClick={() => update({ headwear: hw.id })} className="ui-card">
                         {active && <span className="ui-check"><UiIcon name="plush-check" /></span>}
-                        <HeadwearPreviewSvg id={hw.id}
-                          color={hw.id === 'none' ? profile.elementColorHex : hw.accentHex} className="w-11 h-11" />
+                        <GameIcon id={`headwear_${hw.id}`} className="w-11 h-11 rounded-[22%]"
+                          fallback={<HeadwearPreviewSvg id={hw.id}
+                            color={hw.id === 'none' ? profile.elementColorHex : hw.accentHex} className="w-11 h-11" />} />
                       </button>
                     );
                   })}
@@ -231,8 +234,10 @@ export function CustomizationStudio({
                         aria-label={`Accessory ${acc.name} (${acc.rarity})`} title={`${acc.name} · ${acc.rarity}`}
                         onClick={() => update({ accessory: acc.id })} className="ui-card">
                         {active && <span className="ui-check"><UiIcon name="plush-check" /></span>}
-                        <AccessoryPreviewSvg id={acc.id}
-                          color={acc.accentHex} className="w-12 h-12" />
+                        {acc.id === 'none'
+                          ? <AccessoryPreviewSvg id={acc.id} color={acc.accentHex} className="w-12 h-12" />
+                          : <GameIcon id={`accessory_${acc.id}`} className="w-12 h-12 rounded-[22%]"
+                              fallback={<AccessoryPreviewSvg id={acc.id} color={acc.accentHex} className="w-12 h-12" />} />}
                       </button>
                     );
                   })}
@@ -249,7 +254,8 @@ export function CustomizationStudio({
                         aria-label={`Expression ${expr.name}`} title={expr.name}
                         onClick={() => update({ expression: expr.id })} className="ui-card">
                         {active && <span className="ui-check"><UiIcon name="plush-check" /></span>}
-                        <ExpressionPreviewSvg id={expr.id} className="w-11 h-11" />
+                        <GameIcon id={`expression_${expr.id}`} className="w-11 h-11 rounded-[22%]"
+                          fallback={<ExpressionPreviewSvg id={expr.id} className="w-11 h-11" />} />
                       </button>
                     );
                   })}
@@ -282,7 +288,8 @@ export function CustomizationStudio({
                         aria-label={`Effect ${fx.name} (${fx.rarity})`} title={`${fx.name} · ${fx.rarity}`}
                         onClick={() => update({ effect: fx.id })} className="ui-card">
                         {active && <span className="ui-check"><UiIcon name="plush-check" /></span>}
-                        <EffectPreviewSvg id={fx.id} color={profile.elementColorHex} className="w-12 h-12" />
+                        <GameIcon id={`effect_${fx.id}`} className="w-12 h-12 rounded-[22%]"
+                          fallback={<EffectPreviewSvg id={fx.id} color={profile.elementColorHex} className="w-12 h-12" />} />
                       </button>
                     );
                   })}
@@ -330,7 +337,8 @@ export function CustomizationStudio({
                 onClick={() => onSelectCharacter(sp.id)} className="ui-card !rounded-full !p-1 aspect-square">
                 <span className="absolute left-1 top-1 w-2 h-2 rounded-full ring-1 ring-white/60 z-10"
                   style={{ backgroundColor: sp.elementColorHex }} aria-hidden="true" />
-                <PlushPortraitSvg spritelingId={sp.id} className="w-full h-full max-w-[2.6rem] max-h-[2.6rem]" />
+                <GameIcon id={`char_${sp.id}`} className="w-full h-full max-w-[2.6rem] max-h-[2.6rem] rounded-full"
+                  fallback={<PlushPortraitSvg spritelingId={sp.id} className="w-full h-full max-w-[2.6rem] max-h-[2.6rem]" />} />
               </button>
             );
           })}

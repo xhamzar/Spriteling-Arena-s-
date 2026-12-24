@@ -168,11 +168,12 @@ export function BattleHUD({
           {/* Player */}
           <div className="ui-bar pointer-events-auto flex items-center gap-2 pl-1.5 pr-3 py-1.5 min-w-0">
             <div className="relative shrink-0">
-              <PlushPortraitSvg spritelingId={hud.selectedCharacterId}
-                bodyColor={customization.bodyColor} faceColor={customization.faceColor}
-                costumeColor={customization.costumeColor} eyeColor={customization.eyeColor}
-                costume={customization.costume} expression={customization.expression}
-                className="w-9 h-9" />
+              <GameIcon id={`char_${hud.selectedCharacterId}`} className="w-9 h-9 rounded-full"
+                fallback={<PlushPortraitSvg spritelingId={hud.selectedCharacterId}
+                  bodyColor={customization.bodyColor} faceColor={customization.faceColor}
+                  costumeColor={customization.costumeColor} eyeColor={customization.eyeColor}
+                  costume={customization.costume} expression={customization.expression}
+                  className="w-9 h-9" />} />
               <span data-testid="player-level-badge" title={`Level ${hud.level}`}
                 className="absolute -bottom-1 -right-2 rounded-full bg-[#ffd23e] px-1 text-[9px] font-extrabold leading-tight text-[#5c2e00] tabular-nums shadow">
                 {hud.level}

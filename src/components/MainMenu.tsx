@@ -3,6 +3,7 @@ import { getCharacterById } from '../game/data/characters';
 import type { CharacterCustomization } from '../game/data/customization';
 import type { PersistentRecords } from '../game/types';
 import { PlushPortraitSvg } from './PlushPortraitSvg';
+import { GameIcon } from './ItemIcons';
 
 interface MainMenuProps {
   bestWave: number;
@@ -116,15 +117,16 @@ export function MainMenu({
       <div className="menu-col">
         <header className="menu-panel menu-header">
           <div className="menu-avatar">
-            <PlushPortraitSvg
-              spritelingId={profile.id}
-              bodyColor={look.bodyColor}
-              faceColor={look.faceColor}
-              costumeColor={look.costumeColor}
-              eyeColor={look.eyeColor}
-              costume={look.costume}
-              expression={look.expression}
-            />
+            <GameIcon id={`char_${profile.id}`} className="w-full h-full rounded-[0.8rem]"
+              fallback={<PlushPortraitSvg
+                spritelingId={profile.id}
+                bodyColor={look.bodyColor}
+                faceColor={look.faceColor}
+                costumeColor={look.costumeColor}
+                eyeColor={look.eyeColor}
+                costume={look.costume}
+                expression={look.expression}
+              />} />
           </div>
           <div className="menu-who">
             <div className="menu-name">{profile.name}</div>
