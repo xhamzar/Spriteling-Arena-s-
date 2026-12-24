@@ -188,12 +188,19 @@ export function CustomizationStudio({
                         aria-label={`Costume ${item.name} (${item.rarity})`} title={`${item.name} · ${item.rarity}`}
                         onClick={() => update({
                           costume: item.id,
+                          // Base wears nothing, so keep the picked colour
+                          // for when a costume goes back on.
                           costumeColor: item.id === 'classic'
-                            ? profile.defaultCustomization.costumeColor : item.accentHex,
+                            ? profile.defaultCustomization.costumeColor
+                            : item.id === 'base'
+                              ? customization.costumeColor
+                              : item.accentHex,
                         })}
                         className="ui-card">
                         {selected && <span className="ui-check"><UiIcon name="plush-check" /></span>}
-                        <GameIcon id={`costume_${item.id}`} className="w-12 h-12 rounded-[22%]"
+                        {/* Base icon is the selected spriteling itself, plain. */}
+                        <GameIcon id={item.id === 'base' ? `char_${profile.id}` : `costume_${item.id}`}
+                          className="w-12 h-12 rounded-[22%]"
                           fallback={<PlushPortraitSvg spritelingId={profile.id}
                             bodyColor={customization.bodyColor} faceColor={customization.faceColor}
                             costumeColor={item.accentHex} costume={item.id}

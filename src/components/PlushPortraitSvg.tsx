@@ -21,6 +21,8 @@ interface PlushPortraitSvgProps {
  * wears the elemental scarf + pendant or belly patch from the
  * reference. Other costumes mirror the Nano Banana costume icons;
  * hooded/helm costumes cover the elemental ears, like the 3D model.
+ * 'base' is the plain spriteling: body, arms, face and elemental
+ * ears, with no costume shell, scarf or trim at all.
  */
 export function PlushPortraitSvg({
   spritelingId,
@@ -91,6 +93,10 @@ export function PlushPortraitSvg({
     <path d="M20 42 C20 22, 60 22, 60 42 L61 61 C61 69, 54 71, 47 71 L45 65 L35 65 L33 71 C26 71, 19 69, 19 61 Z" fill={body} stroke="#272133" strokeWidth="2.4" strokeLinejoin="round" />
 
     {/* Costume shell behind the face */}
+    {costume === 'base' && (<>
+        <ellipse cx="16.5" cy="53" rx="5" ry="7.5" transform="rotate(18 16.5 53)" fill={body} stroke={ink} strokeWidth="2" />
+        <ellipse cx="63.5" cy="53" rx="5" ry="7.5" transform="rotate(-18 63.5 53)" fill={body} stroke={ink} strokeWidth="2" />
+      </>)}
     {costume === 'classic' && (<>
         <ellipse cx="16.5" cy="53" rx="5" ry="7.5" transform="rotate(18 16.5 53)" fill={body} stroke={ink} strokeWidth="2" />
         <ellipse cx="63.5" cy="53" rx="5" ry="7.5" transform="rotate(-18 63.5 53)" fill={body} stroke={ink} strokeWidth="2" />

@@ -1,4 +1,5 @@
 export type CostumeId =
+  | 'base'
   | 'classic'
   | 'fox_hoodie'
   | 'pajamas'
@@ -77,6 +78,7 @@ export interface CatalogItem<T extends string> {
 }
 
 export const COSTUME_CATALOG: CatalogItem<CostumeId>[] = [
+  { id: 'base', name: 'Base', description: 'Plain spriteling, no costume at all', accentHex: '#f5e4cb', rarity: 'Common' },
   { id: 'classic', name: 'Classic', description: 'Signature hood, elemental scarf & gold pendant', accentHex: '#f5e4cb', rarity: 'Common' },
   { id: 'fox_hoodie', name: 'Fox Hoodie', description: 'Red fox hood capelet with paw tips', accentHex: '#d83a32', rarity: 'Epic' },
   { id: 'pajamas', name: 'Pajamas', description: 'Pink & blue star-print sleep onesie', accentHex: '#8fc7f2', rarity: 'Common' },
@@ -192,12 +194,22 @@ export const PLUSH_ANIMATION_OPTIONS: Array<{ id: PlushAnimationState; label: st
 
 export const CUSTOMIZATION_STORAGE_KEY = 'spriteling_arena_customizations_v1';
 
+const COSTUME_IDS: ReadonlySet<string> = new Set(COSTUME_CATALOG.map((c) => c.id));
+
 export function loadSavedCustomizations(): Record<string, CharacterCustomization> {
   try {
     const raw = window.localStorage.getItem(CUSTOMIZATION_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    if (!parsed || typeof parsed !== 'object') return {};
+    // Old saves stay valid; an unknown costume id falls back to Classic
+    // instead of rendering a broken look. 'base' round-trips as-is.
+    for (const look of Object.values(parsed) as Array<Partial<CharacterCustomization>>) {
+      if (look && typeof look === 'object' && !COSTUME_IDS.has(look.costume ?? '')) {
+        look.costume = 'classic';
+      }
+    }
+    return parsed;
   } catch {
     return {};
   }
