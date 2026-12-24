@@ -77,13 +77,13 @@ export interface CatalogItem<T extends string> {
 }
 
 export const COSTUME_CATALOG: CatalogItem<CostumeId>[] = [
-  { id: 'classic', name: 'Classic', description: 'Soft elemental scarf & plush body', accentHex: '#f5e4cb', rarity: 'Common' },
-  { id: 'fox_hoodie', name: 'Fox Hoodie', description: 'Cozy red hood with pointed plush ears', accentHex: '#d83a32', rarity: 'Epic' },
-  { id: 'pajamas', name: 'Pajamas', description: 'Pastel starlight sleep onesie', accentHex: '#7daef2', rarity: 'Common' },
-  { id: 'wizard_robe', name: 'Wizard Robe', description: 'Arcane capelet & starry hat', accentHex: '#634499', rarity: 'Epic' },
-  { id: 'knight_armor', name: 'Knight', description: 'Plush helm visor & tiny cloak', accentHex: '#94a6bd', rarity: 'Rare' },
-  { id: 'frog_cape', name: 'Forest Frog', description: 'Sprout-trimmed leafy poncho', accentHex: '#63b056', rarity: 'Rare' },
-  { id: 'winter_parka', name: 'Snow Parka', description: 'Fluffy fur-trimmed blue hoodie', accentHex: '#5ca4e6', rarity: 'Rare' },
+  { id: 'classic', name: 'Classic', description: 'Cream tunic, cowl scarf & gold pendant', accentHex: '#f5e4cb', rarity: 'Common' },
+  { id: 'fox_hoodie', name: 'Fox Hoodie', description: 'Red fox hood capelet with paw tips', accentHex: '#d83a32', rarity: 'Epic' },
+  { id: 'pajamas', name: 'Pajamas', description: 'Pink & blue star-print sleep onesie', accentHex: '#8fc7f2', rarity: 'Common' },
+  { id: 'wizard_robe', name: 'Wizard Robe', description: 'Purple robe, gold trim, moons & stars', accentHex: '#5b2ea6', rarity: 'Epic' },
+  { id: 'knight_armor', name: 'Knight', description: 'Steel helm, pauldrons & red cape', accentHex: '#c93a3a', rarity: 'Rare' },
+  { id: 'frog_cape', name: 'Forest Frog', description: 'Frog hood & leaf-panel poncho', accentHex: '#58a83c', rarity: 'Rare' },
+  { id: 'winter_parka', name: 'Snow Parka', description: 'Blue quilted parka, white fur trim', accentHex: '#4f9be0', rarity: 'Rare' },
 ];
 
 export const HEADWEAR_CATALOG: CatalogItem<HeadwearId>[] = [
