@@ -1,6 +1,7 @@
 import { RARITY_COLORS } from '../game/data/equipmentData';
 import { ELEMENT_COLORS } from '../game/data/synergyData';
 import type { AppliedUpgrade, UpgradeDefinition } from '../game/types';
+import { useDialogFocus } from './useDialogFocus';
 
 interface LevelUpModalProps {
   level: number;
@@ -24,8 +25,11 @@ export function LevelUpModal({
   appliedUpgrades,
   onSelect,
 }: LevelUpModalProps) {
+  const dialogRef = useDialogFocus<HTMLDivElement>(level);
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Level up upgrade selection"

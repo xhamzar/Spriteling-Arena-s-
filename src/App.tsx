@@ -71,18 +71,32 @@ export default function App() {
     const engine = engineRef.current;
     if (!engine) return;
     const snap = engine.exportRunSave();
-    saveRunSnapshot(snap);
-    engine.setHasSavedRun(true);
-    setSavedRunWave(snap.waveNumber);
+    if (saveRunSnapshot(snap)) {
+      engine.setHasSavedRun(true);
+      setSavedRunWave(snap.waveNumber);
+    } else {
+      engine.setHasSavedRun(false);
+      setSavedRunWave(null);
+    }
   }, []);
 
+  // Persist records + clear the run save once per finished run. hud.records
+  // is a fresh object on every snapshot, so keying on phase alone (with a
+  // ref guard) avoids re-saving on every HUD tick of the end screen.
+  const persistedOutcomeRef = useRef<string | null>(null);
   useEffect(() => {
     document.body.dataset.state = toBodyDatasetState(hud.phase);
     if (hud.phase === GamePhase.DEFEAT || hud.phase === GamePhase.VICTORY) {
-      savePersistentRecords(hud.records);
-      clearRunSnapshot();
-      setSavedRunWave(null);
-      engineRef.current?.setHasSavedRun(false);
+      const outcomeKey = `${hud.phase}:${hud.records.lastRecordedRunId ?? hud.records.totalRuns}`;
+      if (persistedOutcomeRef.current !== outcomeKey) {
+        persistedOutcomeRef.current = outcomeKey;
+        savePersistentRecords(hud.records);
+        clearRunSnapshot();
+        setSavedRunWave(null);
+        engineRef.current?.setHasSavedRun(false);
+      }
+    } else if (hud.phase === GamePhase.BATTLE || hud.phase === GamePhase.BOSS_BATTLE) {
+      persistedOutcomeRef.current = null;
     }
   }, [hud.phase, hud.records]);
 

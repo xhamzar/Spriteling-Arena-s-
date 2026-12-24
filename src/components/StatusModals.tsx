@@ -1,6 +1,7 @@
 import { GamePhase, type HudSnapshot } from '../game/types';
 import { CoinIconSvg, PlayIconSvg } from './Icons';
 import { ShopIconSvg } from './ItemIcons';
+import { useDialogFocus } from './useDialogFocus';
 
 interface StatusModalsProps {
   hud: HudSnapshot;
@@ -24,9 +25,12 @@ export function StatusModals({
   onMainMenu,
   onChooseReward,
 }: StatusModalsProps) {
+  const dialogRef = useDialogFocus<HTMLDivElement>(hud.phase);
   if (hud.phase === GamePhase.PAUSED) {
     return (
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Game paused"
@@ -69,6 +73,8 @@ export function StatusModals({
   if (hud.phase === GamePhase.WAVE_REWARD) {
     return (
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Wave cleared reward"
@@ -131,6 +137,8 @@ export function StatusModals({
     const isVictory = hud.phase === GamePhase.VICTORY;
     return (
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={isVictory ? 'Victory' : 'Defeat'}

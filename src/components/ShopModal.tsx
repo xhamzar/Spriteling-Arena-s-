@@ -2,6 +2,7 @@ import { formatModifierList, RARITY_COLORS } from '../game/data/equipmentData';
 import { ELEMENT_COLORS } from '../game/data/synergyData';
 import type { HudSnapshot } from '../game/types';
 import { CoinIconSvg } from './Icons';
+import { useDialogFocus } from './useDialogFocus';
 import { BagIconSvg, ItemPreviewSvg, SpecialItemSvg } from './ItemIcons';
 
 interface ShopModalProps {
@@ -20,9 +21,12 @@ export function ShopModal({
   onNextWave,
 }: ShopModalProps) {
   const canReroll = hud.gold >= hud.shopRerollCost;
+  const dialogRef = useDialogFocus<HTMLDivElement>(hud.waveNumber);
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Equipment Shop"

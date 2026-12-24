@@ -11,10 +11,13 @@ import {
 import { generateEndlessWave, getWaveScaling, getXpRequiredForLevel } from './data/progressionData';
 import { computeActiveSynergies, SYNERGY_DEFINITIONS } from './data/synergyData';
 import { rollLevelUpChoices, UPGRADE_CATALOG } from './data/upgradeData';
+import { getCharacterById, getEffectiveBaseDefense } from './data/characters';
 import {
   clearRunSnapshot,
+  createDefaultRecords,
   loadPersistentRecords,
   loadRunSnapshot,
+  mergeRunIntoRecords,
   savePersistentRecords,
   saveRunSnapshot,
   type KeyValueStorage,
@@ -289,3 +292,83 @@ test('Signature Ultimate skill emits windup and cast, deals AoE damage, enforces
   assert.ok(hud.skillBannerName && hud.skillBannerName.length > 0, 'skill banner name active');
 });
 
+
+test('Save validation repairs xp/stats/arrays and records merge only once per run', () => {
+  const storage = makeMemoryStorage();
+  const engine = new CombatEngine({ rng: makeSeededRng(7) });
+  engine.startNewRun('ignis');
+  const save = engine.exportRunSave();
+  assert.ok(save.runId, 'exported run carries a stable run id');
+
+  // Tampered save: xpToNextLevel 0, non-finite-ish values, junk array entries,
+  // an equipped id that does not exist, and a stat of the wrong type.
+  const tampered = {
+    ...save,
+    xpToNextLevel: 0,
+    gold: 'lots',
+    waveNumber: -3,
+    selectedUpgrades: [
+      { upgradeId: 'sharp_fangs', stacks: 2 },
+      { upgradeId: 'sharp_fangs', stacks: 1 },
+      { upgradeId: '', stacks: 5 },
+      'junk',
+      { upgradeId: 'ghost', stacks: 0 },
+    ],
+    inventory: [
+      ...save.inventory,
+      { id: 'broken', slot: 'hat', element: 'Fire', rarity: 'Common', baseStats: {} },
+      null,
+    ],
+    equippedIds: { ...save.equippedIds, armor: 'does-not-exist' },
+    stats: { ...save.stats, score: 'high', enemiesDefeated: 12.9 },
+  };
+  storage.setItem('spriteling_arena_run_v1', JSON.stringify(tampered));
+  const loaded = loadRunSnapshot(storage);
+  assert.ok(loaded, 'repairable save still loads');
+  assert.ok(loaded.xpToNextLevel > 0, 'xpToNextLevel rebuilt, never zero');
+  assert.equal(loaded.gold, 0);
+  assert.equal(loaded.waveNumber, 1);
+  assert.deepEqual(loaded.selectedUpgrades, [{ upgradeId: 'sharp_fangs', stacks: 3 }]);
+  assert.equal(loaded.inventory.length, save.inventory.length, 'broken items dropped');
+  assert.equal(loaded.equippedIds.armor, undefined, 'dangling equipped id dropped');
+  assert.equal(loaded.stats.score, 0);
+  assert.equal(loaded.stats.enemiesDefeated, 12);
+  assert.equal(loaded.runId, save.runId, 'run id survives Continue');
+
+  const restored = new CombatEngine({ rng: makeSeededRng(7) });
+  restored.loadFromRunSave(loaded);
+  const hud = restored.getHudSnapshot();
+  assert.ok(Number.isFinite(hud.xpToNextLevel) && hud.xpToNextLevel > 0);
+  assert.ok(Number.isFinite(hud.xp));
+
+  // One run, merged twice (defeat + surrender paths): counted once.
+  const once = mergeRunIntoRecords(createDefaultRecords(), 5, 900, 40, 0, 180, save.runId);
+  const twice = mergeRunIntoRecords(once, 5, 900, 40, 0, 180, save.runId);
+  assert.equal(once.totalRuns, 1);
+  assert.equal(twice.totalRuns, 1, 'same run id is not double-counted');
+  assert.equal(twice.totalEnemiesDefeated, 40);
+  const nextRun = mergeRunIntoRecords(twice, 3, 300, 10, 0, 90, 'run_other');
+  assert.equal(nextRun.totalRuns, 2, 'a different run still counts');
+
+  // Storage failures are reported, not swallowed.
+  const failing: KeyValueStorage = {
+    getItem: () => { throw new Error('blocked'); },
+    setItem: () => { throw new Error('quota'); },
+    removeItem: () => { throw new Error('blocked'); },
+  };
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    assert.equal(saveRunSnapshot(save, failing), false);
+    assert.equal(savePersistentRecords(createDefaultRecords(), failing), false);
+    assert.equal(loadRunSnapshot(failing), null);
+    assert.equal(loadPersistentRecords(failing).totalRuns, 0);
+  } finally {
+    console.warn = originalWarn;
+  }
+
+  // Studio DEF must be the effective value combat uses, not the raw profile.
+  const ignis = getCharacterById('ignis');
+  assert.equal(getEffectiveBaseDefense(ignis), Math.round(ignis.defense * 0.25));
+  assert.ok(getEffectiveBaseDefense(ignis) < ignis.defense);
+});

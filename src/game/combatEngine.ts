@@ -1,5 +1,5 @@
 import { getBossDefinition, resolveBossPhase } from './data/bossData';
-import { getCharacterById } from './data/characters';
+import { BASE_DEFENSE_FACTOR, getCharacterById } from './data/characters';
 import {
   computeEquipmentPrice,
   computeEquipmentUpgradeCost,
@@ -170,6 +170,18 @@ export function lerpAngle(current: number, target: number, alpha: number): numbe
   return current + diff * Math.min(1, Math.max(0, alpha));
 }
 
+let runSeq = 0;
+
+/** Unique id per run, kept across Continue so records merge exactly once. */
+function createRunId(): string {
+  runSeq += 1;
+  const random =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2, 10);
+  return `run_${Date.now().toString(36)}_${runSeq}_${random}`;
+}
+
 function getElementDamageBonus(mods: StatModifiers, element: string): number {
   switch (element) {
     case 'Fire':
@@ -218,6 +230,7 @@ export class CombatEngine {
   private selectedUpgrades: AppliedUpgrade[] = [];
   private waveRewardClaimedForWave = 0;
   private gameOverRecordedForRun = false;
+  private runId: string | null = null;
 
   // Permanent run bonuses from wave rewards / special shop potions
   private playerBaseMaxHpBonus = 0;
@@ -384,6 +397,7 @@ export class CombatEngine {
     this.selectedUpgrades = [];
     this.waveRewardClaimedForWave = 0;
     this.gameOverRecordedForRun = false;
+    this.runId = createRunId();
 
     this.playerBaseMaxHpBonus = 0;
     this.playerBaseDamageBonus = 0;
@@ -538,7 +552,7 @@ export class CombatEngine {
       Math.round((def.attackDamage + this.playerBaseDamageBonus + (mods.attackPower ?? 0)) * (1 + totalAtkPct)),
     );
 
-    const defense = Math.max(0, Math.round(def.defense * 0.25 + (mods.defense ?? 0) + (mods.earthDefense ?? 0)));
+    const defense = Math.max(0, Math.round(def.defense * BASE_DEFENSE_FACTOR + (mods.defense ?? 0) + (mods.earthDefense ?? 0)));
     const damageReduction = Math.min(0.6, Math.max(0, mods.damageReduction ?? 0));
 
     const totalAtkSpeedPct =
@@ -2200,6 +2214,7 @@ export class CombatEngine {
         this.stats.enemiesDefeated,
         this.stats.bossesDefeated,
         this.stats.elapsedSeconds,
+        this.runId ?? undefined,
       );
       this.stats.bestWave = this.records.highestWave;
     }
@@ -2218,6 +2233,7 @@ export class CombatEngine {
         this.stats.enemiesDefeated,
         this.stats.bossesDefeated,
         this.stats.elapsedSeconds,
+        this.runId ?? undefined,
       );
     }
     this.emit({
@@ -2231,8 +2247,12 @@ export class CombatEngine {
 
   public exportRunSave(): RunSaveSnapshot {
     const player = this.getPrimaryPlayer();
+    if (!this.runId) {
+      this.runId = createRunId();
+    }
     return {
       version: RUN_SAVE_VERSION,
+      runId: this.runId,
       savedAt: Date.now(),
       selectedCharacterId: this.selectedCharacterId,
       waveNumber: this.currentWaveNumber,
@@ -2274,6 +2294,7 @@ export class CombatEngine {
     this.stats = { ...this.createInitialStats(), ...save.stats };
     this.waveRewardClaimedForWave = Math.max(0, this.currentWaveNumber - 1);
     this.gameOverRecordedForRun = false;
+    this.runId = save.runId ?? createRunId();
     this.pendingLevelUps = 0;
     this.levelUpChoices = [];
     this.rewardOptions = [];

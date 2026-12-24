@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { CHARACTER_LIST, getCharacterById } from '../game/data/characters';
+import { useEffect, useRef, useState } from 'react';
+import { CHARACTER_LIST, getCharacterById, getEffectiveBaseDefense } from '../game/data/characters';
 import {
   ACCESSORY_CATALOG,
   ACCESSORY_SWATCHES,
@@ -69,6 +69,17 @@ export function CustomizationStudio({
 }: CustomizationStudioProps) {
   const [activeTab, setActiveTab] = useState<StudioTab>('costume');
   const [appliedToast, setAppliedToast] = useState(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    },
+    [],
+  );
 
   const profile = getCharacterById(selectedCharacterId);
 
@@ -79,7 +90,13 @@ export function CustomizationStudio({
   const handleApplyClick = () => {
     onApply();
     setAppliedToast(true);
-    window.setTimeout(() => setAppliedToast(false), 1200);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setAppliedToast(false);
+    }, 1200);
   };
 
   const primaryAnims = PLUSH_ANIMATION_OPTIONS.slice(0, 5); // Idle, Bounce, Walk, Run, Jump
@@ -176,7 +193,7 @@ export function CustomizationStudio({
             <div className="flex items-center gap-2.5 lg:grid lg:grid-cols-2 lg:gap-x-3 lg:gap-y-1.5 text-[11px] lg:text-xs tabular-nums lg:mt-3 lg:border-t lg:border-white/10 lg:pt-2.5 shrink-0">
               <StatPair label="HP" value={profile.maxHp} />
               <StatPair label="ATK" value={profile.attackDamage} />
-              <StatPair label="DEF" value={profile.defense} />
+              <StatPair label="DEF" value={getEffectiveBaseDefense(profile)} />
               <StatPair label="CRIT" value={`${Math.round(profile.critChance * 100)}%`} />
             </div>
 
@@ -186,7 +203,7 @@ export function CustomizationStudio({
           </div>
 
           {/* Clean Horizontal Animation Selector & Subtle Rotate Controls */}
-          <div className="pointer-events-auto mt-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <div className="pointer-events-auto mt-auto flex flex-wrap items-center gap-1.5 pb-0.5">
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
@@ -213,7 +230,7 @@ export function CustomizationStudio({
               </button>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0 pl-1 border-l border-white/15">
+            <div className="flex flex-1 min-w-[240px] items-center gap-1 pl-1 border-l border-white/15">
               {primaryAnims.map((anim) => {
                 const active = previewAnimation === anim.id;
                 return (
@@ -221,7 +238,7 @@ export function CustomizationStudio({
                     key={anim.id}
                     type="button"
                     onClick={() => onChangeAnimation(anim.id)}
-                    className={`h-9 min-w-[58px] px-2.5 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                    className={`h-9 flex-1 min-w-0 px-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
                       active
                         ? 'bg-[#5cd66e] text-[#11291a]'
                         : 'bg-[#1d253d]/84 text-[#d5e0f5] hover:bg-[#2a3656]'
@@ -238,7 +255,7 @@ export function CustomizationStudio({
         {/* CUSTOMIZATION PANEL (4 Tabs: Costume, Accessories, Colors, Effects) */}
         <aside
           aria-label="Customization options"
-          className="pointer-events-auto w-full lg:w-[410px] xl:w-[440px] max-h-[34vh] lg:max-h-none flex flex-col rounded-3xl bg-gradient-to-b from-[#212b48]/95 to-[#192137]/96 border border-white/14 p-3 sm:p-4 shadow-[0_14px_34px_rgba(16,24,48,0.42)] overflow-hidden"
+          className="pointer-events-auto w-full lg:w-[410px] xl:w-[440px] max-h-[31vh] lg:max-h-none flex flex-col rounded-3xl bg-gradient-to-b from-[#212b48]/95 to-[#192137]/96 border border-white/14 p-3 sm:p-4 shadow-[0_14px_34px_rgba(16,24,48,0.42)] overflow-hidden"
         >
           {/* 4 Main Tabs */}
           <div className="grid grid-cols-4 gap-1 rounded-2xl bg-[#141b30]/85 p-1 shrink-0">
@@ -519,9 +536,9 @@ export function CustomizationStudio({
       {/* BOTTOM STRIP: Clean Horizontal Spriteling Collection */}
       <nav
         aria-label="Spriteling collection"
-        className="pointer-events-auto shrink-0 rounded-3xl bg-[#1d253d]/92 border border-white/12 px-3 py-2 shadow-[0_10px_28px_rgba(16,24,48,0.36)]"
+        className="pointer-events-auto shrink-0 rounded-3xl bg-[#1d253d]/92 border border-white/12 px-2.5 py-1.5 sm:px-3 sm:py-2 shadow-[0_10px_28px_rgba(16,24,48,0.36)]"
       >
-        <div className="flex items-stretch gap-2 overflow-x-auto no-scrollbar py-0.5">
+        <div className="grid grid-cols-4 gap-1 py-0.5 sm:flex sm:items-stretch sm:gap-2 sm:overflow-x-auto sm:no-scrollbar">
           {CHARACTER_LIST.map((sp) => {
             const active = sp.id === selectedCharacterId;
             return (
@@ -529,7 +546,7 @@ export function CustomizationStudio({
                 key={sp.id}
                 type="button"
                 onClick={() => onSelectCharacter(sp.id)}
-                className={`relative shrink-0 w-[78px] sm:w-[92px] flex flex-col items-center rounded-2xl p-1.5 transition-colors cursor-pointer ${
+                className={`relative shrink-0 w-full sm:w-[92px] flex flex-col items-center rounded-2xl p-1 sm:p-1.5 transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#2c3b61] ring-2 ring-[#5cd66e]'
                     : 'bg-[#242e4d]/85 hover:bg-[#2c385c]'
@@ -543,9 +560,9 @@ export function CustomizationStudio({
                 />
                 <PlushPortraitSvg
                   spritelingId={sp.id}
-                  className="w-11 h-11 sm:w-12 sm:h-12"
+                  className="w-8 h-8 sm:w-12 sm:h-12"
                 />
-                <span className="mt-0.5 text-[11px] font-bold text-white truncate w-full text-center">
+                <span className="mt-0.5 text-[10px] sm:text-[11px] font-bold text-white truncate w-full text-center">
                   {sp.name}
                 </span>
               </button>

@@ -450,10 +450,14 @@ export interface PersistentRecords {
   totalBossesDefeated: number;
   bestSurvivalSeconds: number;
   totalRuns: number;
+  /** Id of the last run already merged in, so one run is never counted twice. */
+  lastRecordedRunId?: string;
 }
 
 export interface RunSaveSnapshot {
   version: number;
+  /** Stable id for this run; survives Continue so records merge only once. */
+  runId?: string;
   savedAt: number;
   selectedCharacterId: string;
   waveNumber: number;

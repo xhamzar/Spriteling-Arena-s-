@@ -9,6 +9,7 @@ import {
 import { ELEMENT_COLORS } from '../game/data/synergyData';
 import type { EquipmentItem, EquipmentSlot, HudSnapshot } from '../game/types';
 import { CoinIconSvg } from './Icons';
+import { useDialogFocus } from './useDialogFocus';
 import { ItemPreviewSvg, UpgradeIconSvg } from './ItemIcons';
 
 interface EquipmentInventoryModalProps {
@@ -63,9 +64,12 @@ export function EquipmentInventoryModal({
       hud.gold >= upgradeCost,
   );
   const compText = selectedItem ? comparePrimaryStat(selectedItem, equippedInSlot) : null;
+  const dialogRef = useDialogFocus<HTMLDivElement>();
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Equipment and Synergies"

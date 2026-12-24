@@ -375,6 +375,18 @@ export const CHARACTER_REGISTRY: Record<string, SpritelingProfile> = {
   },
 };
 
+/**
+ * Raw profile defense is authored on a ~100-point scale, but combat only
+ * applies this fraction of it (equipment/synergy defense adds on top at
+ * full value). UI must show the effective value so studio stats match
+ * what the battle HUD reports.
+ */
+export const BASE_DEFENSE_FACTOR = 0.25;
+
+export function getEffectiveBaseDefense(profile: SpritelingProfile): number {
+  return Math.max(0, Math.round(profile.defense * BASE_DEFENSE_FACTOR));
+}
+
 export const CHARACTER_LIST: SpritelingProfile[] = Object.values(CHARACTER_REGISTRY);
 
 export function getCharacterById(id: string): SpritelingProfile {
