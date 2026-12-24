@@ -45,15 +45,15 @@ interface CustomizationStudioProps {
 }
 
 const TABS: Array<{ id: StudioTab; icon: UiIconName; label: string }> = [
-  { id: 'costume', icon: 'shirt', label: 'Costume' },
-  { id: 'accessories', icon: 'gem', label: 'Accessories' },
-  { id: 'colors', icon: 'palette', label: 'Colors' },
-  { id: 'effects', icon: 'sparkles', label: 'Effects' },
+  { id: 'costume', icon: 'tab-costume', label: 'Costume' },
+  { id: 'accessories', icon: 'tab-accessory', label: 'Accessories' },
+  { id: 'colors', icon: 'tab-colors', label: 'Colors' },
+  { id: 'effects', icon: 'tab-effects', label: 'Effects' },
 ];
 
 const ANIM_ICONS: Record<PlushAnimationState, UiIconName> = {
-  idle: 'idle', bounce: 'bounce', walk: 'walk', run: 'run', jump: 'jump',
-  attack: 'attack', hurt: 'hurt', sleep: 'sleep', dance: 'dance', victory: 'victory',
+  idle: 'anim-idle', bounce: 'anim-bounce', walk: 'anim-walk', run: 'anim-run', jump: 'anim-jump',
+  attack: 'anim-attack', hurt: 'anim-hurt', sleep: 'anim-sleep', dance: 'anim-dance', victory: 'anim-victory',
 };
 
 /**
@@ -99,19 +99,19 @@ export function CustomizationStudio({
       <header className="flex items-center gap-2 shrink-0">
         <button type="button" onClick={onBack} className="ui-btn shrink-0"
           aria-label="Back to menu" title="Back to menu">
-          <UiIcon name="back" />
+          <UiIcon name="plush-back" />
         </button>
         <div className="ui-bar pointer-events-auto flex items-center gap-2.5 px-3 py-1.5 min-w-0 mr-auto">
           <span className="ui-title text-base truncate">{profile.name}</span>
           <span className="ui-num text-xs opacity-90 whitespace-nowrap" title="Level">Lv.{profile.level}</span>
           <span className="hidden sm:inline-flex items-center gap-1 ui-num text-xs" title="HP">
-            <UiIcon name="heart" className="w-3.5 h-3.5 text-[#ff8fa3]" />{profile.maxHp}
+            <UiIcon name="plush-heart" className="w-3.5 h-3.5 text-[#ff8fa3]" />{profile.maxHp}
           </span>
           <span className="hidden sm:inline-flex items-center gap-1 ui-num text-xs" title="Attack">
-            <UiIcon name="sword" className="w-3.5 h-3.5 text-[#ffe98a]" />{profile.attackDamage}
+            <UiIcon name="plush-sword" className="w-3.5 h-3.5 text-[#ffe98a]" />{profile.attackDamage}
           </span>
           <span className="hidden md:inline-flex items-center gap-1 ui-num text-xs" title="Defense">
-            <UiIcon name="shield" className="w-3.5 h-3.5 text-[#9be7ff]" />{getEffectiveBaseDefense(profile)}
+            <UiIcon name="plush-shield" className="w-3.5 h-3.5 text-[#9be7ff]" />{getEffectiveBaseDefense(profile)}
           </span>
         </div>
         <div role="tablist" aria-label="Preview mode"
@@ -119,18 +119,18 @@ export function CustomizationStudio({
           <button type="button" role="tab" aria-selected={previewMode === 'studio'}
             onClick={() => onChangePreviewMode('studio')} className="ui-tab !flex-none px-2.5"
             aria-label="Studio preview" title="Studio preview">
-            <UiIcon name="shirt" />
+            <UiIcon name="preview-studio" />
           </button>
           <button type="button" role="tab" aria-selected={previewMode === 'ingame'}
             onClick={() => onChangePreviewMode('ingame')} className="ui-tab !flex-none px-2.5"
             aria-label="Arena preview" title="Arena preview">
-            <UiIcon name="swords" />
+            <UiIcon name="preview-arena" />
           </button>
         </div>
         <button type="button" data-start="true" onClick={onStartBattle}
           className="ui-btn ui-btn-primary shrink-0 !min-w-[3.5rem] !min-h-[3rem] px-3"
           aria-label="Start battle" title="Start battle">
-          <UiIcon name="play" className="w-6 h-6" />
+          <UiIcon name="plush-play" className="w-6 h-6" />
         </button>
       </header>
 
@@ -140,16 +140,16 @@ export function CustomizationStudio({
           <div className="pointer-events-auto flex items-center gap-1.5">
             <button type="button" onClick={onRotateLeft} className="ui-btn shrink-0"
               aria-label="Rotate plush left" title="Rotate left">
-              <UiIcon name="rotate-left" />
+              <UiIcon name="plush-rotate-left" />
             </button>
             <button type="button" onClick={onRotateRight} className="ui-btn shrink-0"
               aria-label="Rotate plush right" title="Rotate right">
-              <UiIcon name="rotate-right" />
+              <UiIcon name="plush-rotate-right" />
             </button>
             <div className="ui-bar flex items-center p-1 gap-0.5 ml-auto" role="group" aria-label="Preview animation">
               <button type="button" onClick={onResetView} className="ui-tab !flex-none px-2"
                 aria-label="Reset view" title="Reset view">
-                <UiIcon name="reset" className="w-5 h-5" />
+                <UiIcon name="plush-reset-view" className="w-5 h-5" />
               </button>
               {primaryAnims.map((anim) => (
                 <button key={anim.id} type="button" onClick={() => onChangeAnimation(anim.id)}
@@ -171,7 +171,7 @@ export function CustomizationStudio({
               <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id}
                 onClick={() => setActiveTab(tab.id)} className="ui-tab"
                 aria-label={tab.label} title={tab.label}>
-                <UiIcon name={tab.icon} className="w-6 h-6" />
+                <UiIcon name={tab.icon} className="w-7 h-7" />
               </button>
             ))}
           </div>
@@ -191,17 +191,17 @@ export function CustomizationStudio({
                             ? profile.defaultCustomization.costumeColor : item.accentHex,
                         })}
                         className="ui-card">
-                        {selected && <span className="ui-check"><UiIcon name="check" /></span>}
+                        {selected && <span className="ui-check"><UiIcon name="plush-check" /></span>}
                         <PlushPortraitSvg spritelingId={profile.id}
                           bodyColor={customization.bodyColor} faceColor={customization.faceColor}
                           costumeColor={item.accentHex} costume={item.id}
-                          expression={customization.expression} className="w-11 h-11" />
+                          expression={customization.expression} className="w-12 h-12" />
                       </button>
                     );
                   })}
                 </div>
                 <div className="flex items-center gap-2 px-1 pt-1" aria-hidden="true">
-                  <UiIcon name="crown" className="w-4 h-4 opacity-80" />
+                  <UiIcon name="plush-crown" className="w-4 h-4 opacity-80" />
                   <span className="flex-1 h-px bg-white/20" />
                 </div>
                 <div className="grid grid-cols-4 gap-1.5">
@@ -211,9 +211,9 @@ export function CustomizationStudio({
                       <button key={hw.id} type="button" aria-pressed={active}
                         aria-label={`Headwear ${hw.name} (${hw.rarity})`} title={`${hw.name} · ${hw.rarity}`}
                         onClick={() => update({ headwear: hw.id })} className="ui-card">
-                        {active && <span className="ui-check"><UiIcon name="check" /></span>}
+                        {active && <span className="ui-check"><UiIcon name="plush-check" /></span>}
                         <HeadwearPreviewSvg id={hw.id}
-                          color={customization.accessoryColor || hw.accentHex} className="w-10 h-10" />
+                          color={hw.id === 'none' ? profile.elementColorHex : hw.accentHex} className="w-11 h-11" />
                       </button>
                     );
                   })}
@@ -230,15 +230,15 @@ export function CustomizationStudio({
                       <button key={acc.id} type="button" aria-pressed={active}
                         aria-label={`Accessory ${acc.name} (${acc.rarity})`} title={`${acc.name} · ${acc.rarity}`}
                         onClick={() => update({ accessory: acc.id })} className="ui-card">
-                        {active && <span className="ui-check"><UiIcon name="check" /></span>}
+                        {active && <span className="ui-check"><UiIcon name="plush-check" /></span>}
                         <AccessoryPreviewSvg id={acc.id}
-                          color={customization.accessoryColor || acc.accentHex} className="w-11 h-11" />
+                          color={acc.accentHex} className="w-12 h-12" />
                       </button>
                     );
                   })}
                 </div>
                 <div className="flex items-center gap-2 px-1 pt-1" aria-hidden="true">
-                  <UiIcon name="smile" className="w-4 h-4 opacity-80" />
+                  <UiIcon name="plush-face" className="w-4 h-4 opacity-80" />
                   <span className="flex-1 h-px bg-white/20" />
                 </div>
                 <div className="grid grid-cols-4 gap-1.5">
@@ -248,8 +248,8 @@ export function CustomizationStudio({
                       <button key={expr.id} type="button" aria-pressed={active}
                         aria-label={`Expression ${expr.name}`} title={expr.name}
                         onClick={() => update({ expression: expr.id })} className="ui-card">
-                        {active && <span className="ui-check"><UiIcon name="check" /></span>}
-                        <ExpressionPreviewSvg id={expr.id} className="w-10 h-10" />
+                        {active && <span className="ui-check"><UiIcon name="plush-check" /></span>}
+                        <ExpressionPreviewSvg id={expr.id} className="w-11 h-11" />
                       </button>
                     );
                   })}
@@ -259,15 +259,15 @@ export function CustomizationStudio({
 
             {activeTab === 'colors' && (
               <div className="space-y-1.5 px-0.5">
-                <ColorRow icon="heart" label="Body color" swatches={BODY_SWATCHES}
+                <ColorRow icon="plush-body" label="Body color" swatches={BODY_SWATCHES}
                   value={customization.bodyColor} onPick={(c) => update({ bodyColor: c })} />
-                <ColorRow icon="smile" label="Face color" swatches={FACE_SWATCHES}
+                <ColorRow icon="plush-face" label="Face color" swatches={FACE_SWATCHES}
                   value={customization.faceColor} onPick={(c) => update({ faceColor: c })} />
-                <ColorRow icon="eye" label="Eye color" swatches={EYE_SWATCHES}
+                <ColorRow icon="plush-eye" label="Eye color" swatches={EYE_SWATCHES}
                   value={customization.eyeColor} onPick={(c) => update({ eyeColor: c })} />
-                <ColorRow icon="shirt" label="Costume color" swatches={COSTUME_SWATCHES}
+                <ColorRow icon="tab-costume" label="Costume color" swatches={COSTUME_SWATCHES}
                   value={customization.costumeColor} onPick={(c) => update({ costumeColor: c })} />
-                <ColorRow icon="gem" label="Accessory color" swatches={ACCESSORY_SWATCHES}
+                <ColorRow icon="tab-accessory" label="Accessory color" swatches={ACCESSORY_SWATCHES}
                   value={customization.accessoryColor} onPick={(c) => update({ accessoryColor: c })} />
               </div>
             )}
@@ -281,14 +281,14 @@ export function CustomizationStudio({
                       <button key={fx.id} type="button" aria-pressed={active}
                         aria-label={`Effect ${fx.name} (${fx.rarity})`} title={`${fx.name} · ${fx.rarity}`}
                         onClick={() => update({ effect: fx.id })} className="ui-card">
-                        {active && <span className="ui-check"><UiIcon name="check" /></span>}
-                        <EffectPreviewSvg id={fx.id} color={fx.accentHex} className="w-11 h-11" />
+                        {active && <span className="ui-check"><UiIcon name="plush-check" /></span>}
+                        <EffectPreviewSvg id={fx.id} color={profile.elementColorHex} className="w-12 h-12" />
                       </button>
                     );
                   })}
                 </div>
                 <div className="flex items-center gap-2 px-1 pt-1" aria-hidden="true">
-                  <UiIcon name="dance" className="w-4 h-4 opacity-80" />
+                  <UiIcon name="plush-note" className="w-4 h-4 opacity-80" />
                   <span className="flex-1 h-px bg-white/20" />
                 </div>
                 <div className="grid grid-cols-5 gap-1.5">
@@ -296,7 +296,7 @@ export function CustomizationStudio({
                     <button key={anim.id} type="button" aria-pressed={previewAnimation === anim.id}
                       aria-label={`${anim.label} animation`} title={anim.label}
                       onClick={() => onChangeAnimation(anim.id)} className="ui-card !min-h-[2.75rem]">
-                      <UiIcon name={ANIM_ICONS[anim.id]} className="w-6 h-6" />
+                      <UiIcon name={ANIM_ICONS[anim.id]} className="w-7 h-7" />
                     </button>
                   ))}
                 </div>
@@ -307,13 +307,13 @@ export function CustomizationStudio({
           <div className="mt-2 shrink-0 flex items-center gap-2">
             <button type="button" onClick={onResetLook} className="ui-btn"
               aria-label="Reset look" title="Reset look">
-              <UiIcon name="reset" />
+              <UiIcon name="plush-hanger" />
             </button>
             <button type="button" onClick={handleApplyClick}
               className={`ui-btn flex-1 ${appliedToast ? 'ui-btn-accent' : ''}`}
               aria-label={appliedToast ? 'Look saved' : 'Apply look'}
               title={appliedToast ? 'Look saved' : 'Apply look'}>
-              <UiIcon name="check" className="w-6 h-6" />
+              <UiIcon name="plush-check" className="w-6 h-6" />
             </button>
           </div>
         </aside>
@@ -347,7 +347,7 @@ function ColorRow({ icon, label, swatches, value, onPick }: {
   return (
     <div className="flex items-center gap-2">
       <span className="shrink-0 w-8 flex justify-center" title={label} aria-hidden="true">
-        <UiIcon name={icon} className="w-5 h-5 opacity-90" />
+        <UiIcon name={icon} className="w-6 h-6 opacity-95" />
       </span>
       <div className="flex flex-wrap gap-1" role="group" aria-label={label}>
         {swatches.map((hex) => {

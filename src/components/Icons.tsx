@@ -156,7 +156,15 @@ export type UiIconName =
   | 'bag' | 'shop' | 'dice' | 'next' | 'home' | 'restart' | 'pause' | 'gauge'
   | 'auto' | 'sword' | 'shield' | 'heart' | 'star' | 'wave' | 'sell' | 'upgrade'
   | 'trophy' | 'skull' | 'idle' | 'bounce' | 'walk' | 'run' | 'jump' | 'attack'
-  | 'hurt' | 'sleep' | 'dance' | 'victory' | 'boot' | 'artifact' | 'clock';
+  | 'hurt' | 'sleep' | 'dance' | 'victory' | 'boot' | 'artifact' | 'clock'
+  | 'tab-costume' | 'tab-accessory' | 'tab-colors' | 'tab-effects'
+  | 'preview-studio' | 'preview-arena'
+  | 'plush-back' | 'plush-play' | 'plush-rotate-left' | 'plush-rotate-right'
+  | 'plush-reset-view' | 'plush-hanger' | 'plush-check' | 'plush-crown'
+  | 'plush-face' | 'plush-body' | 'plush-eye' | 'plush-heart'
+  | 'plush-sword' | 'plush-shield' | 'plush-note'
+  | 'anim-idle' | 'anim-bounce' | 'anim-walk' | 'anim-run' | 'anim-jump'
+  | 'anim-attack' | 'anim-hurt' | 'anim-sleep' | 'anim-dance' | 'anim-victory';
 
 const UI_PATHS: Record<UiIconName, ReactNode> = {
   back: <path d="M15 5l-7 7 7 7" />,
@@ -205,6 +213,307 @@ const UI_PATHS: Record<UiIconName, ReactNode> = {
   boot: <path d="M7 3v11l-3 4h16v-3.5H12V3z" />,
   artifact: (<><path d="M12 3l2.2 5.5L20 10l-5.8 1.5L12 17l-2.2-5.5L4 10l5.8-1.5z" /><path d="M12 17v4" /></>),
   clock: (<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>),
+  /* Custom-menu plush set: stitched plush icons, one family, each choice matches its content */
+  'tab-costume': (
+    <>
+      <path d="M6.8 8.2 L5.2 3.6 L10.2 6 Z" fill="currentColor" stroke="none" />
+      <path d="M17.2 8.2 L18.8 3.6 L13.8 6 Z" fill="currentColor" stroke="none" />
+      <path d="M12 5.4c-4.1 0-6.6 2.7-6.6 6.6v7.6a1.6 1.6 0 0 0 1.6 1.6h10a1.6 1.6 0 0 0 1.6-1.6V12c0-3.9-2.5-6.6-6.6-6.6z" fill="currentColor" stroke="none" />
+      <ellipse cx={12} cy={11.6} rx={3.7} ry={3.3} fill="#fff2de" stroke="none" />
+      <circle cx={10.6} cy={11.2} r={0.85} fill="#2b2135" stroke="none" />
+      <circle cx={13.4} cy={11.2} r={0.85} fill="#2b2135" stroke="none" />
+      <path d="M10.9 13.1 Q12 14 13.1 13.1" fill="none" stroke="#2b2135" strokeWidth="1.1" strokeLinecap="round" />
+      <path d="M8.8 18.6h6.4" fill="none" stroke="#ffffff" strokeWidth="1.1" strokeDasharray="2 2" opacity="0.55" strokeLinecap="round" />
+      <path d="M9.2 21.2l.9-2.6h3.8l.9 2.6" fill="none" stroke="#ffffff" strokeWidth="1.1" opacity="0.55" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  'tab-accessory': (
+    <>
+      <path d="M5.5 15.5C5.5 7.5 18.5 7.5 18.5 15.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      <rect x={3.2} y={13.5} width={5.4} height={7.6} rx={2.7} fill="currentColor" stroke="none" />
+      <rect x={15.4} y={13.5} width={5.4} height={7.6} rx={2.7} fill="currentColor" stroke="none" />
+      <rect x={4.9} y={15.6} width={2.2} height={3.6} rx={1.1} fill="#fff2de" stroke="none" opacity="0.92" />
+      <rect x={17} y={15.6} width={2.2} height={3.6} rx={1.1} fill="#fff2de" stroke="none" opacity="0.92" />
+      <path d="M12 8.6 L12.8 10.3 L14.7 10.6 L13.3 11.9 L13.7 13.8 L12 12.9 L10.3 13.8 L10.7 11.9 L9.3 10.6 L11.2 10.3 Z" fill="#ffd23e" stroke="none" strokeLinejoin="round" />
+    </>
+  ),
+  'tab-colors': (
+    <>
+      <path d="M12 3.4a8.6 8.6 0 1 0 0 17.2c1.4 0 2.1-1 2.1-2.1 0-.9.7-1.7 1.7-1.7h1.2a4.6 4.6 0 0 0 3.6-7.5C18.7 5.9 15.6 3.4 12 3.4z" fill="currentColor" stroke="none" />
+      <circle cx={8} cy={9.4} r={1.55} fill="#ff8ab8" stroke="none" opacity="0.92" />
+      <circle cx={12.5} cy={7.3} r={1.55} fill="#ffd23e" stroke="none" opacity="0.92" />
+      <circle cx={16.6} cy={10.4} r={1.55} fill="#7fd0ff" stroke="none" opacity="0.92" />
+      <circle cx={8.4} cy={15.6} r={1.7} fill="#ffffff" stroke="none" opacity="0.92" />
+    </>
+  ),
+  'tab-effects': (
+    <>
+      <ellipse cx={12} cy={16.8} rx={8.2} ry={3.3} fill="none" stroke="currentColor" strokeWidth="2.3" />
+      <ellipse cx={12} cy={16.8} rx={4.9} ry={1.9} fill="none" stroke="currentColor" strokeWidth="1.6" opacity="0.55" />
+      <path d="M12 2.8l1.5 3.9 3.9 1.5-3.9 1.5L12 13.6l-1.5-3.9L6.6 8.2l3.9-1.5z" fill="currentColor" stroke="none" />
+      <circle cx={4.6} cy={6.4} r={1.15} fill="currentColor" stroke="none" />
+      <circle cx={19.6} cy={5.6} r={1.15} fill="currentColor" stroke="none" />
+    </>
+  ),
+  'preview-studio': (
+    <>
+      <rect x={3.4} y={3.4} width={17.2} height={17.2} rx={5.2} fill="none" stroke="currentColor" strokeWidth="2.1" strokeDasharray="3.2 2.4" />
+      <circle cx={8.652} cy={9.312} r={2.052} fill="currentColor" stroke="none" />
+      <circle cx={15.348} cy={9.312} r={2.052} fill="currentColor" stroke="none" />
+      <circle cx={12} cy={13.2} r={5.4} fill="currentColor" stroke="none" />
+      <ellipse cx={12} cy={14.172} rx={3.348} ry={2.7} fill="#fff2de" stroke="none" />
+      <circle cx={10.38} cy={12.93} r={0.702} fill="#2b2135" stroke="none" />
+      <circle cx={13.62} cy={12.93} r={0.702} fill="#2b2135" stroke="none" />
+    </>
+  ),
+  'preview-arena': (
+    <>
+      <path d="M4.6 3.8l8.6 8.6M19.4 3.8l-8.6 8.6" fill="none" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" />
+      <circle cx={4.2} cy={19.6} r={1.7} fill="currentColor" stroke="none" />
+      <circle cx={19.8} cy={19.6} r={1.7} fill="currentColor" stroke="none" />
+      <path d="M12 5.8l6.2 2.3v5.1c0 4.1-2.7 6.8-6.2 8.6-3.5-1.8-6.2-4.5-6.2-8.6V8.1z" fill="currentColor" stroke="none" />
+      <path d="M12.0 10.1 L12.9 11.9 L14.9 12.2 L13.5 13.7 L13.8 15.7 L12.0 14.8 L10.2 15.7 L10.5 13.7 L9.1 12.2 L11.1 11.9 Z" fill="#ffd23e" stroke="none" strokeLinejoin="round" />
+    </>
+  ),
+  'plush-back': (
+    <>
+      <path d="M15.2 4.6L7.4 12l7.8 7.4" fill="none" stroke="currentColor" strokeWidth="3.7" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  'plush-play': (
+    <>
+      <path d="M8.2 5.1c0-1.3 1.4-2 2.5-1.3l8.8 6.1c1 .7 1 2.1 0 2.8l-8.8 6.1c-1.1.7-2.5 0-2.5-1.3z" fill="currentColor" stroke="none" />
+      <circle cx={10.6} cy={8.1} r={1.15} fill="#ffffff" stroke="none" opacity="0.55" />
+    </>
+  ),
+  'plush-rotate-left': (
+    <>
+      <path d="M5.8 12.4a6.6 6.6 0 1 0 2-4.9" fill="none" stroke="currentColor" strokeWidth="3.1" strokeLinecap="round" />
+      <path d="M3.2 3.4l6.4 1-4.2 4.4z" fill="currentColor" stroke="none" strokeLinejoin="round" />
+    </>
+  ),
+  'plush-rotate-right': (
+    <>
+      <path d="M18.2 12.4a6.6 6.6 0 1 1-2-4.9" fill="none" stroke="currentColor" strokeWidth="3.1" strokeLinecap="round" />
+      <path d="M20.8 3.4l-6.4 1 4.2 4.4z" fill="currentColor" stroke="none" strokeLinejoin="round" />
+    </>
+  ),
+  'plush-reset-view': (
+    <>
+      <path d="M4 9.2V5.6A1.6 1.6 0 0 1 5.6 4h3.6M14.8 4h3.6A1.6 1.6 0 0 1 20 5.6v3.6M20 14.8v3.6a1.6 1.6 0 0 1-1.6 1.6h-3.6M9.2 20H5.6A1.6 1.6 0 0 1 4 18.4v-3.6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+      <circle cx={9.272} cy={9.432} r={1.672} fill="currentColor" stroke="none" />
+      <circle cx={14.728} cy={9.432} r={1.672} fill="currentColor" stroke="none" />
+      <circle cx={12} cy={12.6} r={4.4} fill="currentColor" stroke="none" />
+      <ellipse cx={12} cy={13.392} rx={2.728} ry={2.2} fill="#fff2de" stroke="none" />
+      <circle cx={10.68} cy={12.38} r={0.572} fill="#2b2135" stroke="none" />
+      <circle cx={13.32} cy={12.38} r={0.572} fill="#2b2135" stroke="none" />
+    </>
+  ),
+  'plush-hanger': (
+    <>
+      <path d="M12 3.6a2.1 2.1 0 1 1 2.1 2.1c-1.3.3-2.1 1.1-2.1 2.4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+      <path d="M12 8.6L3.7 16.2a1.7 1.7 0 0 0 1.1 3h14.4a1.7 1.7 0 0 0 1.1-3z" fill="currentColor" stroke="none" />
+      <path d="M7 16.6h10" fill="none" stroke="#ffffff" strokeWidth="1.1" strokeDasharray="2 2" opacity="0.55" strokeLinecap="round" />
+    </>
+  ),
+  'plush-check': (
+    <>
+      <path d="M4.4 12.9l5.1 5.1L19.6 6.7" fill="none" stroke="currentColor" strokeWidth="3.7" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  'plush-crown': (
+    <>
+      <path d="M4.2 17.6L3 8.2l5.6 3.9L12 5.2l3.4 6.9L21 8.2l-1.2 9.4z" fill="currentColor" stroke="none" strokeLinejoin="round" />
+      <rect x={4.4} y={18.4} width={15.2} height={2.4} rx={1.2} fill="currentColor" stroke="none" />
+      <circle cx={3.2} cy={6.8} r={1.5} fill="currentColor" stroke="none" />
+      <circle cx={12} cy={3.8} r={1.6} fill="currentColor" stroke="none" />
+      <circle cx={20.8} cy={6.8} r={1.5} fill="currentColor" stroke="none" />
+      <circle cx={8.4} cy={14.6} r={1.25} fill="#ffffff" stroke="none" opacity="0.9" />
+      <circle cx={12} cy={13.4} r={1.45} fill="#ffffff" stroke="none" opacity="0.9" />
+      <circle cx={15.6} cy={14.6} r={1.25} fill="#ffffff" stroke="none" opacity="0.9" />
+    </>
+  ),
+  'plush-face': (
+    <>
+      <circle cx={7.536} cy={7.816} r={2.736} fill="currentColor" stroke="none" />
+      <circle cx={16.464} cy={7.816} r={2.736} fill="currentColor" stroke="none" />
+      <circle cx={12} cy={13} r={7.2} fill="currentColor" stroke="none" />
+      <ellipse cx={12} cy={14.296} rx={4.464} ry={3.6} fill="#fff2de" stroke="none" />
+      <circle cx={9.84} cy={12.64} r={0.936} fill="#2b2135" stroke="none" />
+      <circle cx={14.16} cy={12.64} r={0.936} fill="#2b2135" stroke="none" />
+      <path d="M10.2 15.2 Q12 16.6 13.8 15.2" fill="none" stroke="#2b2135" strokeWidth="1.3" strokeLinecap="round" />
+      <ellipse cx={8.6} cy={14.8} rx={1.5} ry={1} fill="#ffb8cb" stroke="none" opacity="0.8" />
+      <ellipse cx={15.4} cy={14.8} rx={1.5} ry={1} fill="#ffb8cb" stroke="none" opacity="0.8" />
+    </>
+  ),
+  'plush-body': (
+    <>
+      <circle cx={7.6} cy={7.6} r={2.7} fill="currentColor" stroke="none" />
+      <circle cx={16.4} cy={7.6} r={2.7} fill="currentColor" stroke="none" />
+      <path d="M12 5.6c-4.4 0-7.2 3.2-7.2 7.6v4.6c0 2 1.6 3.6 3.6 3.6h7.2c2 0 3.6-1.6 3.6-3.6v-4.6c0-4.4-2.8-7.6-7.2-7.6z" fill="currentColor" stroke="none" />
+      <ellipse cx={12} cy={16.4} rx={3.6} ry={3} fill="#fff2de" stroke="none" />
+      <path d="M8.6 16.4h6.8" fill="none" stroke="#ffffff" strokeWidth="1.1" strokeDasharray="2 2" opacity="0.55" strokeLinecap="round" />
+      <circle cx={10.3} cy={10.8} r={0.9} fill="#fff2de" stroke="none" />
+      <circle cx={13.7} cy={10.8} r={0.9} fill="#fff2de" stroke="none" />
+    </>
+  ),
+  'plush-eye': (
+    <>
+      <path d="M2.8 12c2.2-4.4 5.4-6.6 9.2-6.6S19 7.6 21.2 12c-2.2 4.4-5.4 6.6-9.2 6.6S5 16.4 2.8 12z" fill="currentColor" stroke="none" />
+      <circle cx={12} cy={12} r={3.4} fill="#ffffff" stroke="none" />
+      <circle cx={12} cy={12} r={1.8} fill="#2b2135" stroke="none" />
+      <circle cx={12.7} cy={11.2} r={0.65} fill="#ffffff" stroke="none" />
+      <path d="M6.4 6.4L5.2 4.4M12 5.2V2.9M17.6 6.4l1.2-2" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+    </>
+  ),
+  'plush-heart': (
+    <>
+      <path d="M12 20.6S4.2 15.8 4.2 10.2A4.4 4.4 0 0 1 12 7.4a4.4 4.4 0 0 1 7.8 2.8c0 5.6-7.8 10.4-7.8 10.4z" fill="currentColor" stroke="none" />
+      <path d="M7.6 9.2c1.4-1.2 3.2-1 4.4.4 1.2-1.4 3-1.6 4.4-.4" fill="none" stroke="#ffffff" strokeWidth="1.1" strokeDasharray="2 2" opacity="0.55" strokeLinecap="round" />
+    </>
+  ),
+  'plush-sword': (
+    <>
+      <path d="M15.8 3.4l4.8 4.8-8.9 8.9-4.8-4.8z" fill="currentColor" stroke="none" strokeLinejoin="round" />
+      <path d="M5.6 13.6l4.8 4.8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      <path d="M7.8 16.2l-3.4 3.4" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+      <circle cx={3.9} cy={20.1} r={1.8} fill="currentColor" stroke="none" />
+      <path d="M16.4 6.2l-6.6 6.6" fill="none" stroke="#ffffff" strokeWidth="1.1" strokeDasharray="2 2" opacity="0.55" strokeLinecap="round" />
+    </>
+  ),
+  'plush-shield': (
+    <>
+      <path d="M12 3.2l7.2 2.6v6c0 4.7-3.1 7.9-7.2 9.9C7.9 19.7 4.8 16.5 4.8 11.8v-6z" fill="currentColor" stroke="none" />
+      <path d="M12.0 8.2 L13.1 10.3 L15.4 10.7 L13.7 12.4 L14.1 14.7 L12.0 13.6 L9.9 14.7 L10.3 12.4 L8.6 10.7 L10.9 10.3 Z" fill="#ffd23e" stroke="none" strokeLinejoin="round" />
+    </>
+  ),
+  'plush-note': (
+    <>
+      <path d="M9.5 18.6V6.2l9.5-2v11.2" fill="none" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" />
+      <ellipse cx={6.8} cy={18.8} rx={3.1} ry={2.5} fill="currentColor" stroke="none" />
+      <ellipse cx={16.3} cy={16.6} rx={3.1} ry={2.5} fill="currentColor" stroke="none" />
+      <path d="M9.5 6.2l9.5-2v3.4l-9.5 2z" fill="currentColor" stroke="none" />
+      <path d="M19.6 3.2 L20.2 4.5 L21.7 4.7 L20.6 5.7 L20.9 7.2 L19.6 6.5 L18.3 7.2 L18.6 5.7 L17.5 4.7 L19.0 4.5 Z" fill="#f7c64d" stroke="none" strokeLinejoin="round" />
+    </>
+  ),
+  'anim-idle': (
+    <>
+      <circle cx={8.032} cy={9.392} r={2.432} fill="currentColor" stroke="none" />
+      <circle cx={15.968} cy={9.392} r={2.432} fill="currentColor" stroke="none" />
+      <circle cx={12} cy={14} r={6.4} fill="currentColor" stroke="none" />
+      <ellipse cx={12} cy={15.152} rx={3.968} ry={3.2} fill="#fff2de" stroke="none" />
+      <path d="M9.1 13.7 Q10.1 15.0 11.1 13.7" fill="none" stroke="#2b2135" strokeWidth="1.3" strokeLinecap="round" />
+      <path d="M12.9 13.7 Q13.9 15.0 14.9 13.7" fill="none" stroke="#2b2135" strokeWidth="1.3" strokeLinecap="round" />
+      <path d="M12 7.4Q10.6 4.6 7.8 4.8Q9.4 7.6 12 7.4Z" fill="currentColor" stroke="none" />
+      <path d="M12 7.4Q13.4 4.6 16.2 4.8Q14.6 7.6 12 7.4Z" fill="currentColor" stroke="none" opacity="0.75" />
+      <ellipse cx={12} cy={21.2} rx={6.4} ry={1.5} fill="currentColor" stroke="none" opacity="0.45" />
+    </>
+  ),
+  'anim-bounce': (
+    <>
+      <circle cx={8.404} cy={6.424} r={2.204} fill="currentColor" stroke="none" />
+      <circle cx={15.596} cy={6.424} r={2.204} fill="currentColor" stroke="none" />
+      <circle cx={12} cy={10.6} r={5.8} fill="currentColor" stroke="none" />
+      <ellipse cx={12} cy={11.644} rx={3.596} ry={2.9} fill="#fff2de" stroke="none" />
+      <circle cx={10.26} cy={10.31} r={0.754} fill="#2b2135" stroke="none" />
+      <circle cx={13.74} cy={10.31} r={0.754} fill="#2b2135" stroke="none" />
+      <path d="M4.6 7.6v4.4M19.4 7.6v4.4" fill="none" stroke="currentColor" strokeWidth="2.4" opacity="0.7" strokeLinecap="round" />
+      <ellipse cx={12} cy={20.4} rx={7.4} ry={2} fill="none" stroke="currentColor" strokeWidth="2.4" />
+      <path d="M12 16.6v2.2M10.2 17.6L12 19.2l1.8-1.6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  'anim-walk': (
+    <>
+      <ellipse cx={8} cy={9.93} rx={2.47} ry={1.995} fill="currentColor" stroke="none" opacity="0.55" />
+      <circle cx={5.53} cy={7.46} r={1.0925} fill="currentColor" stroke="none" opacity="0.55" />
+      <circle cx={8} cy={6.605} r={1.0925} fill="currentColor" stroke="none" opacity="0.55" />
+      <circle cx={10.47} cy={7.46} r={1.0925} fill="currentColor" stroke="none" opacity="0.55" />
+      <ellipse cx={15.8} cy={17.94} rx={2.86} ry={2.31} fill="currentColor" stroke="none" />
+      <circle cx={12.94} cy={15.08} r={1.265} fill="currentColor" stroke="none" />
+      <circle cx={15.8} cy={14.09} r={1.265} fill="currentColor" stroke="none" />
+      <circle cx={18.66} cy={15.08} r={1.265} fill="currentColor" stroke="none" />
+    </>
+  ),
+  'anim-run': (
+    <>
+      <circle cx={11.928} cy={8.568} r={2.128} fill="currentColor" stroke="none" />
+      <circle cx={18.872} cy={8.568} r={2.128} fill="currentColor" stroke="none" />
+      <circle cx={15.4} cy={12.6} r={5.6} fill="currentColor" stroke="none" />
+      <ellipse cx={15.4} cy={13.608} rx={3.472} ry={2.8} fill="#fff2de" stroke="none" />
+      <circle cx={13.72} cy={12.32} r={0.728} fill="#2b2135" stroke="none" />
+      <circle cx={17.08} cy={12.32} r={0.728} fill="#2b2135" stroke="none" />
+      <path d="M2.8 8.4h5.4M2 12.4h6.4M3.4 16.4h4.8" fill="none" stroke="currentColor" strokeWidth="2.6" opacity="0.75" strokeLinecap="round" />
+    </>
+  ),
+  'anim-jump': (
+    <>
+      <circle cx={8.404} cy={5.624} r={2.204} fill="currentColor" stroke="none" />
+      <circle cx={15.596} cy={5.624} r={2.204} fill="currentColor" stroke="none" />
+      <circle cx={12} cy={9.8} r={5.8} fill="currentColor" stroke="none" />
+      <ellipse cx={12} cy={10.844} rx={3.596} ry={2.9} fill="#fff2de" stroke="none" />
+      <circle cx={10.26} cy={9.51} r={0.754} fill="#2b2135" stroke="none" />
+      <circle cx={13.74} cy={9.51} r={0.754} fill="#2b2135" stroke="none" />
+      <path d="M6.4 20.6l5.6-4 5.6 4" fill="none" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M3.6 13.6l2.2-2.2M20.4 13.6l-2.2-2.2" fill="none" stroke="currentColor" strokeWidth="2.3" opacity="0.7" strokeLinecap="round" />
+    </>
+  ),
+  'anim-attack': (
+    <>
+      <path d="M5.4 3.6c4.6 4.8 7.6 9.8 8.8 15.6" fill="none" stroke="currentColor" strokeWidth="3.1" strokeLinecap="round" />
+      <path d="M11 3.2c4.2 4.6 6.8 9.4 7.8 14.8" fill="none" stroke="currentColor" strokeWidth="3.1" opacity="0.78" strokeLinecap="round" />
+      <path d="M16.4 3.6c3.6 4.2 5.6 8.6 6.2 13.4" fill="none" stroke="currentColor" strokeWidth="3.1" opacity="0.55" strokeLinecap="round" />
+      <path d="M6.4 17.0 L7.1 18.4 L8.7 18.7 L7.5 19.8 L7.8 21.3 L6.4 20.6 L5.0 21.3 L5.3 19.8 L4.1 18.7 L5.7 18.4 Z" fill="#f7c64d" stroke="none" strokeLinejoin="round" />
+    </>
+  ),
+  'anim-hurt': (
+    <>
+      <path d="M12 2.8l1.9 4.6 4.9-1.8-2.6 4.5 4.9 1.7-4.9 1.8 2.6 4.5-4.9-1.8L12 21.2l-1.9-4.9-4.9 1.8 2.6-4.5-4.9-1.8 4.9-1.7L5.2 5.6l4.9 1.8z" fill="currentColor" stroke="none" opacity="0.9" strokeLinejoin="round" />
+      <circle cx={8.962} cy={8.872} r={1.862} fill="currentColor" stroke="none" />
+      <circle cx={15.038} cy={8.872} r={1.862} fill="currentColor" stroke="none" />
+      <circle cx={12} cy={12.4} r={4.9} fill="currentColor" stroke="none" />
+      <ellipse cx={12} cy={13.282} rx={3.038} ry={2.45} fill="#fff2de" stroke="none" />
+      <path d="M9.6 11.3 L11.4 13.1 M11.4 11.3 L9.6 13.1" fill="none" stroke="#2b2135" strokeWidth="1.2" strokeLinecap="round" />
+      <path d="M12.6 11.3 L14.4 13.1 M14.4 11.3 L12.6 13.1" fill="none" stroke="#2b2135" strokeWidth="1.2" strokeLinecap="round" />
+    </>
+  ),
+  'anim-sleep': (
+    <>
+      <circle cx={6.88} cy={10.28} r={2.28} fill="currentColor" stroke="none" />
+      <circle cx={14.32} cy={10.28} r={2.28} fill="currentColor" stroke="none" />
+      <circle cx={10.6} cy={14.6} r={6} fill="currentColor" stroke="none" />
+      <ellipse cx={10.6} cy={15.68} rx={3.72} ry={3} fill="#fff2de" stroke="none" />
+      <path d="M7.8 14.3 Q8.8 15.5 9.8 14.3" fill="none" stroke="#2b2135" strokeWidth="1.3" strokeLinecap="round" />
+      <path d="M11.4 14.3 Q12.4 15.5 13.4 14.3" fill="none" stroke="#2b2135" strokeWidth="1.3" strokeLinecap="round" />
+      <path d="M19.8 3.4a6.4 6.4 0 1 0 2.8 9.6A7.4 7.4 0 0 1 19.8 3.4z" fill="currentColor" stroke="none" />
+      <path d="M20.6 14.9 L21.2 16.0 L22.4 16.2 L21.5 17.1 L21.7 18.3 L20.6 17.8 L19.5 18.3 L19.7 17.1 L18.8 16.2 L20.0 16.0 Z" fill="#f7c64d" stroke="none" strokeLinejoin="round" />
+    </>
+  ),
+  'anim-dance': (
+    <>
+      <g transform="rotate(-9 10.8 14.2)">
+        <circle cx={7.08} cy={9.88} r={2.28} fill="currentColor" stroke="none" />
+        <circle cx={14.52} cy={9.88} r={2.28} fill="currentColor" stroke="none" />
+        <circle cx={10.8} cy={14.2} r={6} fill="currentColor" stroke="none" />
+        <ellipse cx={10.8} cy={15.28} rx={3.72} ry={3} fill="#fff2de" stroke="none" />
+        <circle cx={9} cy={13.9} r={0.78} fill="#2b2135" stroke="none" />
+        <circle cx={12.6} cy={13.9} r={0.78} fill="#2b2135" stroke="none" />
+      </g>
+      <path d="M17.6 12.4V5.2l4.6-1v6.4" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+      <ellipse cx={15.6} cy={12.6} rx={2.4} ry={1.9} fill="currentColor" stroke="none" />
+      <ellipse cx={20.2} cy={11.8} rx={2.4} ry={1.9} fill="currentColor" stroke="none" />
+      <path d="M4.6 3.6 L5.2 4.8 L6.5 5.0 L5.6 5.9 L5.8 7.2 L4.6 6.6 L3.4 7.2 L3.6 5.9 L2.7 5.0 L4.0 4.8 Z" fill="#f7c64d" stroke="none" strokeLinejoin="round" />
+    </>
+  ),
+  'anim-victory': (
+    <>
+      <path d="M7.4 3.8h9.2v4.6a4.6 4.6 0 0 1-9.2 0z" fill="currentColor" stroke="none" />
+      <path d="M7.4 4.8H4.6a3.2 3.2 0 0 0 3.6 4.2M16.6 4.8h2.8a3.2 3.2 0 0 1-3.6 4.2" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M12 13v3.2M8.6 20.4h6.8M10.2 16.2h3.6l.7 4.2H9.5z" fill="currentColor" stroke="none" strokeLinejoin="round" />
+      <path d="M12.0 5.7 L12.7 7.2 L14.4 7.4 L13.2 8.6 L13.5 10.2 L12.0 9.4 L10.5 10.2 L10.8 8.6 L9.6 7.4 L11.3 7.2 Z" fill="#ffd23e" stroke="none" strokeLinejoin="round" />
+      <circle cx={4.4} cy={15.6} r={1.15} fill="currentColor" stroke="none" />
+      <circle cx={19.6} cy={15.6} r={1.15} fill="currentColor" stroke="none" />
+    </>
+  ),
 };
 
 export function UiIcon({ name, className = 'w-5 h-5' }: { name: UiIconName; className?: string }) {
