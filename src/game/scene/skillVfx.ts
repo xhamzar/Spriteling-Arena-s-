@@ -839,28 +839,77 @@ export class SkillVfxManager {
     });
   }
 
-  /** Dark cloud gathers, thin branch sparks flicker down before the strike. */
+  /**
+   * Dark storm cloud gathers, thick branch sparks flicker down before the
+   * strike. Audit fix: branches thickened (0.13 -> 0.4 sheath, ~0.17 core),
+   * cloud darker/denser, dark fork marks + bright sparks on the ground so
+   * the telegraph reads in grayscale on a phone. Still the fastest windup.
+   */
   private windupLightning(x: number, z: number, radius: number, duration: number): void {
     const root = new THREE.Group();
+    const forkTargets = [
+      new THREE.Vector3(x, 0.2, z),
+      new THREE.Vector3(x + radius * 0.55, 0.2, z + radius * 0.3),
+      new THREE.Vector3(x - radius * 0.5, 0.2, z - radius * 0.34),
+    ];
+    // Dark storm bank overhead: backdrop that makes the white branches pop
     const cloudMat = new THREE.MeshBasicMaterial({
-      color: 0x2c3049, transparent: true, opacity: 0, depthWrite: false,
+      color: 0x252c52, transparent: true, opacity: 0, depthWrite: false,
     });
     const cloud = new THREE.Mesh(this.sphereGeo, cloudMat);
-    cloud.scale.set(radius * 1.5, 1.15, radius * 1.05);
+    cloud.scale.set(radius * 1.42, 1.05, radius * 1.0);
     cloud.position.set(x, 7.9, z);
     root.add(cloud);
-    const sheathH = this.ultMat('lightning', { opacity: 0.85, additive: true, repU: 0.3 });
+    // Dark fork landing marks on the pale stone (bright-on-dark contrast pair
+    // with the sparks below); these are where the 3 branches will land.
+    const markMat = new THREE.MeshBasicMaterial({
+      color: 0x100d1c, transparent: true, opacity: 0, depthWrite: false,
+    });
+    const marks: THREE.Mesh[] = forkTargets.map((target) => {
+      const mark = new THREE.Mesh(this.discGeo, markMat);
+      mark.rotation.x = -Math.PI / 2;
+      mark.position.set(target.x, 0.065, target.z);
+      mark.scale.setScalar(0.85);
+      root.add(mark);
+      return mark;
+    });
+    // Bright sparks: one over each fork mark, two crawling under the cloud
+    const sparks: THREE.Sprite[] = [];
+    forkTargets.forEach((target) => {
+      const spark = this.starSprite(0xfff6c8, 1.05, 0.95);
+      spark.position.set(target.x, 0.55, target.z);
+      root.add(spark);
+      sparks.push(spark);
+    });
+    [-0.45, 0.5].forEach((off) => {
+      const spark = this.starSprite(0xffe94d, 1.25, 0.95);
+      spark.position.set(x + off * radius, 7.0, z - off * radius * 0.4);
+      root.add(spark);
+      sparks.push(spark);
+    });
+    const sheathH = this.ultMat('lightning', {
+      opacity: 0.95, additive: true, repU: 0.3, color: 0xfff2b0,
+    });
     const coreMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false,
+      color: 0xffffff, transparent: true, opacity: 1, depthWrite: false,
     });
     const branches = new THREE.Group();
     root.add(branches);
     let flickerTimer = 0;
     let variant = 0;
     this.addUltPiece(root, duration + 0.03, (t, dt) => {
-      cloudMat.opacity = t * 0.82;
+      cloudMat.opacity = 0.16 + t * 0.44;
       cloud.position.y = lerp(8.8, 7.7, t);
-      cloud.scale.x = radius * lerp(1.05, 1.55, t);
+      cloud.scale.x = radius * lerp(0.95, 1.32, t);
+      markMat.opacity = 0.14 + t * 0.42;
+      marks.forEach((mark, i) => {
+        mark.scale.setScalar(lerp(0.42, 0.74, t) * (1 + Math.sin(t * 26 + i * 2.1) * 0.09));
+      });
+      sparks.forEach((spark, i) => {
+        const flicker = Math.sin(t * 95 + i * 2.7) > -0.35 ? 1 : 0.25;
+        (spark.material as THREE.SpriteMaterial).opacity = (0.35 + t * 0.6) * flicker;
+        spark.scale.setScalar((i < 3 ? 0.85 : 1.05) + t * 0.45);
+      });
       flickerTimer -= dt;
       if (flickerTimer <= 0 && dt > 0) {
         flickerTimer = 0.07;
@@ -868,19 +917,16 @@ export class SkillVfxManager {
         // Jump UV window between the 3 painted branch variants
         sheathH.tex.offset.x = sheathH.u0 + sheathH.spanU * (variant / 3 + 0.02);
         branches.clear();
-        const forkTargets = [
-          new THREE.Vector3(x, 0.2, z),
-          new THREE.Vector3(x + radius * 0.55, 0.2, z + radius * 0.3),
-          new THREE.Vector3(x - radius * 0.5, 0.2, z - radius * 0.34),
-        ];
         forkTargets.forEach((target, i) => {
-          if (i > 0 && Math.random() < 0.35) return;
+          if (i > 0 && Math.random() < 0.12) return;
           const top = new THREE.Vector3(x + (Math.random() - 0.5) * 1.6, 7.5, z + (Math.random() - 0.5) * 1.6);
-          const mid = top.clone().lerp(target, 0.55);
-          branches.add(this.boltMesh(this.jaggedPath(top, mid, 3, 1.5), sheathH.mat, coreMat, 0.13));
+          // Reach 72% of the way down (was 55%) so the fork tree reads whole
+          const mid = top.clone().lerp(target, 0.72);
+          branches.add(this.boltMesh(this.jaggedPath(top, mid, 3, 1.5), sheathH.mat, coreMat, 0.4));
         });
       }
-      sheathH.mat.opacity = 0.35 + t * 0.6;
+      sheathH.mat.opacity = 0.55 + t * 0.45;
+      coreMat.opacity = 0.8 + t * 0.2;
     });
   }
 
@@ -1448,12 +1494,49 @@ export class SkillVfxManager {
       coreH.mat.opacity = 0.34 * grow * (1 - dissipate);
       this.scrollUlt(coreH, 0, t * 2.6);
     });
-    // Spiral scratch decal + a few leaves settling down
-    const decal = this.ultDecal('cyclone', x, z, { opacity: 0.42, y: 0.05, color: 0xd8ffe9 });
-    this.addUltPiece(decal.mesh, 1.9, (t, dt) => {
-      decal.mesh.scale.setScalar(radius * lerp(0.3, 0.56, easeOut(seg(t, 0, 0.25))));
+    // Spiral scratch decal + fallen leaves settling on the stone. Audit fix:
+    // alpha 0.42 -> 0.85 and tint near-white mint -> deep green, so the
+    // streaks read dark against the pale dais in grayscale (still a soft
+    // spiral scratch, never a shockwave ring; Aqualis stays a foam pool).
+    const residueRoot = new THREE.Group();
+    residueRoot.position.set(x, 0, z);
+    const decal = this.ultDecal('cyclone', 0, 0, { opacity: 0.85, y: 0.05, color: 0x2fae7a });
+    residueRoot.add(decal.mesh);
+    const fallenH = this.ultMat('cyclone', { opacity: 1, alphaTest: 0.08, color: 0xb9ffd9 });
+    const fallen: Array<{ mesh: THREE.Mesh; angle: number; dist: number; spin: number }> = [];
+    for (let i = 0; i < 8; i++) {
+      const leaf = new THREE.Mesh(this.planeGeo, fallenH.mat);
+      leaf.rotation.order = 'YXZ'; // yaw around Y, then lay flat around X
+      leaf.scale.setScalar(0.38 + (i % 3) * 0.07);
+      residueRoot.add(leaf);
+      fallen.push({
+        mesh: leaf,
+        angle: (i / 8) * Math.PI * 2 + 0.35,
+        dist: radius * (0.24 + (i % 4) * 0.11),
+        spin: (i % 2 === 0 ? 1 : -1) * (1.6 + (i % 3) * 0.5),
+      });
+    }
+    this.addUltPiece(residueRoot, 2.05, (t, dt) => {
+      decal.mesh.scale.setScalar(radius * lerp(0.3, 0.68, easeOut(seg(t, 0, 0.25))));
       decal.mesh.rotation.z += dt * 1.4;
-      decal.handle.mat.opacity = 0.42 * (1 - seg(t, 0.6, 1));
+      decal.handle.mat.opacity = 0.85 * (1 - seg(t, 0.82, 1));
+      // Leaves flutter down along the spiral, then rest flat on the ground
+      const settle = easeOut(seg(t, 0.05, 0.55));
+      fallen.forEach((leaf, i) => {
+        const a = leaf.angle + (1 - settle) * 2.6 + t * 0.35;
+        const d = leaf.dist * lerp(0.45, 1, settle);
+        leaf.mesh.position.set(
+          Math.cos(a) * d,
+          lerp(2.3 + (i % 3) * 0.55, 0.09, settle) + Math.sin(t * 13 + i * 2.2) * 0.1 * (1 - settle),
+          Math.sin(a) * d,
+        );
+        leaf.mesh.rotation.set(
+          lerp(-0.4, -Math.PI / 2 + 0.14, settle) + Math.sin(t * 9 + i) * 0.35 * (1 - settle),
+          leaf.angle + t * leaf.spin * (1 - settle * 0.85),
+          Math.sin(t * 7 + i * 1.8) * 0.3 * (1 - settle),
+        );
+      });
+      fallenH.mat.opacity = 1 - seg(t, 0.84, 1);
     });
   }
 
