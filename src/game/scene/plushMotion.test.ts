@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { GamePhase, Team, UnitState, type UnitSnapshot } from '../types';
+import { EnemyArchetype, GamePhase, Team, UnitState, type UnitSnapshot } from '../types';
 import {
   BattleMotionDirector,
   neutralPose,
@@ -154,7 +154,11 @@ test('director: long reposition rolls, then respects cooldown and 2s gap', () =>
       enemy,
     ];
   }, 5);
-  const starts = frames.flatMap((f) => [...f.values()]).filter((f) => f.started);
+  // Player specials only; the idle enemy now beats its own stretch.
+  const starts = frames
+    .flatMap((f) => [...f.entries()])
+    .filter(([id, f]) => id === 'p1' && f.started)
+    .map(([, f]) => f);
   assert.ok(starts.length >= 1, 'expected at least one roll');
   assert.ok(starts.every((f) => f.kind === 'roll' || f.kind === 'dashslide'));
   // 5s window: roll cooldown 3s + gap 2s caps starts at 2.
@@ -287,4 +291,96 @@ test('director: at most two specials run at once', () => {
   }
   assert.ok(maxConcurrent <= 2, `concurrent specials: ${maxConcurrent}`);
   assert.ok(maxConcurrent >= 1, 'expected some enemy rolls');
+});
+
+test('enemy specials start/end neutral and read differently per archetype', () => {
+  const variants: Array<[SpecialKind, EnemyArchetype]> = [
+    ['roll', EnemyArchetype.MELEE],
+    ['spin', EnemyArchetype.RANGED],
+    ['stomp', EnemyArchetype.TANK],
+    ['spin', EnemyArchetype.ELITE],
+    ['roar', EnemyArchetype.BOSS],
+  ];
+  for (const [kind, variant] of variants) {
+    assertNeutral(sampleSpecial(kind, 0, GEOM, 0, variant), `${kind}/${variant}@0`);
+    assertNeutral(sampleSpecial(kind, 1, GEOM, 0, variant), `${kind}/${variant}@1`);
+  }
+  // Shadowling rolls on the ground; Wisp spins in the air (no pitch);
+  // Bramble stomps without rotating; Noble turns upright; King roars.
+  assert.ok(Math.abs(sampleSpecial('roll', 1, GEOM, 0, EnemyArchetype.MELEE).pitch - Math.PI * 2) < 1e-6);
+  const wisp = sampleSpecial('spin', 0.5, GEOM, 0, EnemyArchetype.RANGED);
+  assert.equal(wisp.pitch, 0);
+  assert.ok(wisp.lift > 0.3, `wisp spin lift ${wisp.lift}`);
+  const noble = sampleSpecial('spin', 0.5, GEOM, 0, EnemyArchetype.ELITE);
+  assert.ok(noble.lift < wisp.lift && noble.accessoryFlare > 0.05);
+  for (let p = 0; p <= 1; p += 0.05) {
+    const stomp = sampleSpecial('stomp', p, GEOM, 0, EnemyArchetype.TANK);
+    assert.ok(Math.abs(stomp.pitch) < 0.55 && stomp.yaw === 0, `stomp@${p} rotates`);
+    const roar = sampleSpecial('roar', p, GEOM, 0, EnemyArchetype.BOSS);
+    assert.ok(Math.abs(roar.pitch) < 0.45 && roar.yaw === 0, `roar@${p} rotates`);
+  }
+  assert.ok(sampleSpecial('roar', 0.5, GEOM).mouthOpen > 0.8);
+  assert.ok(sampleSpecial('stomp', 0.75, GEOM).scaleY < 0.85, 'stomp slam squash');
+});
+
+test('director: enemies special by archetype, tank/boss never roll', () => {
+  const archetypes = [
+    EnemyArchetype.MELEE, EnemyArchetype.RANGED, EnemyArchetype.TANK,
+    EnemyArchetype.ELITE, EnemyArchetype.BOSS,
+  ];
+  const expected: Record<string, SpecialKind> = {
+    [EnemyArchetype.MELEE]: 'roll',
+    [EnemyArchetype.RANGED]: 'spin',
+    [EnemyArchetype.TANK]: 'stomp',
+    [EnemyArchetype.ELITE]: 'spin',
+    [EnemyArchetype.BOSS]: 'roar',
+  };
+  for (const archetype of archetypes) {
+    const director = new BattleMotionDirector();
+    let x = 0;
+    const kinds: SpecialKind[] = [];
+    for (let i = 0; i < 240; i++) {
+      x += 2.6 / 60;
+      const frames = director.update(
+        [
+          unit({
+            id: `e-${archetype}`, team: Team.ENEMY, archetype,
+            isBoss: archetype === EnemyArchetype.BOSS,
+            x, state: UnitState.MOVING, targetId: 'p1', attackRange: 2,
+          }),
+          unit({ id: 'p1', x: x + 12, state: UnitState.IDLE }),
+        ],
+        GamePhase.BATTLE,
+        1 / 60,
+      );
+      const frame = frames.get(`e-${archetype}`);
+      if (frame?.started) kinds.push(frame.kind);
+    }
+    assert.ok(kinds.length >= 1, `${archetype}: expected a special`);
+    assert.ok(
+      kinds.every((k) => k === expected[archetype]),
+      `${archetype}: got ${kinds.join(',')}, want ${expected[archetype]}`,
+    );
+  }
+});
+
+test('director: king roars on phase change, idle enemies beat offset', () => {
+  const director = new BattleMotionDirector();
+  const kinds: SpecialKind[] = [];
+  for (let i = 0; i < 180; i++) {
+    const frames = director.update(
+      [
+        unit({
+          id: 'king', team: Team.ENEMY, archetype: EnemyArchetype.BOSS,
+          isBoss: true, bossPhase: i > 30 ? 1 : 0, state: UnitState.IDLE,
+        }),
+        unit({ id: 'p1', x: 9, state: UnitState.IDLE }),
+      ],
+      GamePhase.BOSS_BATTLE,
+      1 / 60,
+    );
+    const frame = frames.get('king');
+    if (frame?.started) kinds.push(frame.kind);
+  }
+  assert.deepEqual(kinds, ['roar']);
 });

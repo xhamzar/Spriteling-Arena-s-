@@ -193,6 +193,18 @@ export default function App() {
       renderer.syncNow();
     }
 
+    // Dev probe: ?autostart=1&enemies=1&estate=windup&eprog=0.7&gray=1
+    //   (five-enemy lineup frozen in one state, optional grayscale)
+    if (params.get('enemies') === '1') {
+      if (params.get('gray') === '1') {
+        document.body.style.filter = 'grayscale(1)';
+      }
+      renderer.probeEnemyLineup(
+        params.get('estate') || 'idle',
+        Number(params.get('eprog') ?? 0.5),
+      );
+    }
+
     // Dev probe: ?autostart=1&simstep=6  (advance the sim, then freeze)
     //            ?autostart=1&special=roll&specialt=0.5  (forced special)
     if (params.get('autostart') === '1' && params.has('simstep')) {

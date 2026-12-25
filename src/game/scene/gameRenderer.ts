@@ -5,12 +5,14 @@ import { CombatEngine } from '../combatEngine';
 import { getCharacterById, getDefaultCustomization } from '../data/characters';
 import type { CharacterCustomization, PlushAnimationState } from '../data/customization';
 import {
+  EnemyArchetype,
   GamePhase,
   Team,
   UnitState,
   type CombatEvent,
   type FloatingDamageEvent,
   type HudSnapshot,
+  type UnitSnapshot,
 } from '../types';
 import { buildFantasyArena, type ArenaSceneObjects } from './arenaBuilder';
 import {
@@ -99,6 +101,12 @@ export class GameRenderer {
   private prevSpecialProgress = new Map<string, number>();
   /** Dev probe: freeze the studio preview at an exact animation time. */
   private previewTimeOverride: number | null = null;
+  /** Dev probe: frozen five-enemy lineup (model/motion inspection). */
+  private probeLineup: Array<{
+    rig: ModularPlushRig;
+    unit: UnitSnapshot;
+    special: SpecialFrame | null;
+  }> | null = null;
   private studioAnimElapsed = 0;
   private studioCuesFired = new Set<string>();
 
@@ -319,6 +327,64 @@ export class GameRenderer {
     this.syncNow();
   }
 
+  /**
+   * Dev probe: all five enemies side by side facing the camera, frozen
+   * in one combat state (idle/moving/windup/attack/hurt/dying/spawning/
+   * special) at a given progress, for model + motion inspection.
+   */
+  public probeEnemyLineup(stateName: string, progress: number): void {
+    const archetypes = [
+      EnemyArchetype.MELEE, EnemyArchetype.RANGED, EnemyArchetype.TANK,
+      EnemyArchetype.ELITE, EnemyArchetype.BOSS,
+    ];
+    const stateMap: Record<string, UnitState> = {
+      idle: UnitState.IDLE, moving: UnitState.MOVING, windup: UnitState.WINDUP,
+      attack: UnitState.ATTACKING, recovery: UnitState.RECOVERY,
+      hurt: UnitState.HURT, dying: UnitState.DYING, spawning: UnitState.SPAWNING,
+      special: UnitState.IDLE,
+    };
+    const state = stateMap[stateName] ?? UnitState.IDLE;
+    const p = Math.min(1, Math.max(0, progress));
+    const specialKinds: Record<string, SpecialKind> = {
+      [EnemyArchetype.MELEE]: 'roll', [EnemyArchetype.RANGED]: 'spin',
+      [EnemyArchetype.TANK]: 'stomp', [EnemyArchetype.ELITE]: 'spin',
+      [EnemyArchetype.BOSS]: 'roar',
+    };
+    this.probeLineup = archetypes.map((archetype, i) => {
+      const rig = buildPlushShadowlingRig(
+        this.plushTextures, this.textures.contactShadow, false, archetype,
+      );
+      this.scene.add(rig.root);
+      const d = (i - 2) * 1.42;
+      const unit: UnitSnapshot = {
+        id: `probe-enemy-${archetype}`, definitionId: archetype, name: archetype,
+        team: Team.ENEMY, archetype, hp: 100, maxHp: 100, defense: 0,
+        attackDamage: 10, attackRange: 2, moveSpeed: 2, critChance: 0,
+        x: d * Math.SQRT1_2, z: -d * Math.SQRT1_2 + (i % 2) * 0.3,
+        rotationY: Math.PI / 4, radius: 0.6, state,
+        stateTimer: state === UnitState.SPAWNING
+          ? (1 - p) * (archetype === EnemyArchetype.BOSS ? 0.8 : 0.4)
+          : state === UnitState.RECOVERY ? (1 - p) * 0.3 : 0.2,
+        attackCooldownTimer: 0, hurtFlashTimer: state === UnitState.HURT ? 0.05 : 0,
+        deathTimer: state === UnitState.DYING ? p * 0.6 : 0,
+        walkDistance: 2.2 + p * 2.4, targetId: null, hasAttackToken: false,
+        windupProgress: state === UnitState.WINDUP ? p : 0,
+        isBossScaled: false, isBoss: archetype === EnemyArchetype.BOSS,
+        bossPhase: 0, goldReward: 0, xpReward: 0, burnTimer: 0, slowTimer: 0,
+        slamTelegraphTimer: 0, slamRadius: 0,
+      };
+      const special: SpecialFrame | null = stateName === 'special'
+        ? {
+            kind: specialKinds[archetype], progress: p, yawDelta: 0,
+            variant: archetype, started: false, cancelFrom: null, cancelProgress: 0,
+          }
+        : null;
+      return { rig, unit, special };
+    });
+    this.probeFrozen = true;
+    this.syncNow();
+  }
+
   public setPreviewMode(mode: 'studio' | 'ingame'): void {
     this.previewMode = mode;
   }
@@ -373,6 +439,7 @@ export class GameRenderer {
 
   private getFrustumSize(width: number, height: number): number {
     const aspect = width / Math.max(1, height);
+    if (this.probeLineup) return aspect < 0.72 ? 19.4 : aspect < 1.0 ? 15.0 : 11.5;
     const phase = this.engine.getPhase();
     if (phase === GamePhase.CHARACTER_SELECT) {
       let base = this.previewMode === 'ingame' ? 14.2 : aspect < 0.85 ? 8.1 : 4.65;
@@ -678,6 +745,13 @@ export class GameRenderer {
   }
 
   private syncUnitRigs(dt = 0.016): void {
+    if (this.probeLineup) {
+      this.unitRigs.forEach((rig) => { rig.root.visible = false; });
+      this.probeLineup.forEach(({ rig, unit, special }) => {
+        updatePlushCombatRig(rig, unit, 2.35, 0.6, dt, special);
+      });
+      return;
+    }
     const units = this.engine.getUnits();
     const activeIds = new Set<string>();
     const time = this.engine.getSimTime();
@@ -772,14 +846,25 @@ export class GameRenderer {
           this.particlePool.spawnBurst(unit.x, 0.22, unit.z, 6, 0xd8c9a8, 2.2, 0.8, 3.5);
         } else if (frame.kind === 'dizzy') {
           this.particlePool.spawnBurst(unit.x, 1.95 * scale, unit.z, 6, 0xffd23e, 1.6, 0.75, -1.2);
+        } else if (frame.kind === 'stomp') {
+          this.particlePool.spawnBurst(unit.x, 0.2, unit.z, 8, 0x9a7b4f, 2.6, 0.85, 3.2);
+        } else if (frame.kind === 'roar') {
+          this.particlePool.spawnBurst(unit.x, 2.6 * scale, unit.z, 8, 0xffc84a, 3.0, 0.9, 1.2);
         } else if (frame.kind === 'cheer' || frame.kind === 'spin') {
-          const col = new THREE.Color(
-            getCharacterById(this.activeSpritelingId).elementColorHex,
-          ).getHex();
+          const col = frame.variant === EnemyArchetype.RANGED
+            ? 0x7be0ff
+            : frame.variant === EnemyArchetype.ELITE
+              ? 0xffc857
+              : new THREE.Color(
+                  getCharacterById(this.activeSpritelingId).elementColorHex,
+                ).getHex();
           this.particlePool.spawnBurst(unit.x, 1.5 * scale, unit.z, 6, col, 2.6, 0.8, 2.0);
         }
       }
       // Landing dust when a flip/roll completes its rotation.
+      if (frame.kind === 'stomp' && prev < 0.66 && frame.progress >= 0.66) {
+        this.particlePool.spawnBurst(unit.x, 0.18, unit.z, 8, 0xd8c9a8, 3.0, 0.8, 3.5);
+      }
       if (
         (frame.kind === 'backflip' || frame.kind === 'roll') &&
         prev < 0.88 &&
@@ -867,7 +952,10 @@ export class GameRenderer {
       this.camera.updateProjectionMatrix();
     }
 
-    if (phase === GamePhase.MAIN_MENU) {
+    if (this.probeLineup) {
+      _desiredCamPos.set(14, 14, 14);
+      _desiredLook.set(0, 1.05, 0);
+    } else if (phase === GamePhase.MAIN_MENU) {
       const orbitAngle = Math.sin(time * 0.22) * 0.3 + Math.PI * 0.25;
       _desiredCamPos.set(Math.sin(orbitAngle) * 14, 8.6, Math.cos(orbitAngle) * 14);
       _desiredLook.set(0, 0.95, -0.2);

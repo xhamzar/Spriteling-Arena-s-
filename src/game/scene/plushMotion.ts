@@ -1,5 +1,11 @@
 import type { PlushAnimationState } from '../data/customization';
-import { GamePhase, Team, UnitState, type UnitSnapshot } from '../types';
+import {
+  EnemyArchetype,
+  GamePhase,
+  Team,
+  UnitState,
+  type UnitSnapshot,
+} from '../types';
 
 /**
  * Procedural plush motion: studio preview poses + battle visual specials.
@@ -548,7 +554,10 @@ export function sampleStudioMotion(
 
 export type SpecialKind =
   | 'roll' | 'dashslide' | 'spin' | 'dizzy' | 'cheer'
-  | 'stretch' | 'bow' | 'backflip' | 'dance';
+  | 'stretch' | 'bow' | 'backflip' | 'dance'
+  // Enemy-only specials: Bramble ground stomp, King roar. The other
+  // enemies reuse roll/spin with an archetype variant pose below.
+  | 'stomp' | 'roar';
 
 export const SPECIAL_DURATIONS: Record<SpecialKind, number> = {
   roll: 0.62,
@@ -560,19 +569,72 @@ export const SPECIAL_DURATIONS: Record<SpecialKind, number> = {
   bow: 1.0,
   backflip: 0.8,
   dance: 2.4,
+  stomp: 0.85,
+  roar: 1.05,
 };
+
+/** Bramble stomp: press wide, hop a hair, slam both shield arms down. */
+export function stompPose(p: number): MotionPose {
+  const crouch = envelope(p, 0.22, 0.42);
+  const hop = Math.sin(clamp01((p - 0.34) / 0.3) * Math.PI);
+  const slam = envelope(p, 0.62, 0.86);
+  return pose({
+    pitch: 0.16 * crouch + 0.3 * slam,
+    lift: 0.2 * Math.max(0, hop) - 0.03 * slam,
+    scaleX: 1 + crouch * 0.14 + slam * 0.18,
+    scaleY: 1 - crouch * 0.16 - slam * 0.2,
+    scaleZ: 1 + crouch * 0.1 + slam * 0.14,
+    lArmX: -2.0 * crouch + 0.75 * slam,
+    rArmX: -2.0 * crouch + 0.75 * slam,
+    lArmZ: -0.5 * crouch - 0.25 * slam,
+    rArmZ: 0.5 * crouch + 0.25 * slam,
+    lArmLift: 0.2 * crouch, rArmLift: 0.2 * crouch,
+    lLegX: 0.4 * crouch, rLegX: 0.4 * crouch,
+    earTilt: -0.24 * crouch + 0.3 * slam,
+    tailWag: Math.sin(p * Math.PI * 3) * 0.2,
+  });
+}
+
+/** King roar: rears back, mace arm up, beard/collar flare, mouth open. */
+export function roarPose(p: number): MotionPose {
+  const a = envelope(p, 0.28, 0.78);
+  const shake = Math.sin(p * Math.PI * 14) * 0.016 * a;
+  return pose({
+    pitch: -0.3 * a,
+    tilt: shake,
+    side: shake * 1.6,
+    lift: 0.05 * a,
+    scaleX: 1 + a * 0.09, scaleY: 1 + a * 0.1, scaleZ: 1 + a * 0.09,
+    lArmZ: -1.15 * a, rArmZ: 2.45 * a,
+    lArmX: 0.35 * a, rArmX: -0.3 * a,
+    lArmLift: 0.16 * a, rArmLift: 0.34 * a, armOut: 0.1 * a,
+    earTilt: -0.18 * a,
+    tailWag: Math.sin(p * Math.PI * 4) * 0.3 * a,
+    mouthOpen: a,
+    accessoryFlare: 0.09 * a,
+  });
+}
 
 export function sampleSpecial(
   kind: SpecialKind,
   p: number,
   geom: MotionGeom,
   yawDelta = 0,
+  variant?: EnemyArchetype,
 ): MotionPose {
   const cp = clamp01(p);
   switch (kind) {
     case 'roll': {
       const out = rollPose(cp, geom, 1);
       out.yaw += yawDelta * Math.pow(Math.sin(cp * Math.PI), 0.7);
+      if (variant === EnemyArchetype.MELEE) {
+        // Shadowling pounce-roll: claws raked forward, tail arrow up.
+        const a = Math.sin(cp * Math.PI);
+        out.lArmX -= 0.55 * a; out.rArmX -= 0.55 * a;
+        out.lArmZ -= 0.35 * a; out.rArmZ += 0.35 * a;
+        out.earTilt -= 0.16 * a;
+        out.lift += 0.06 * a;
+      }
       return out;
     }
     case 'dashslide': {
@@ -580,13 +642,47 @@ export function sampleSpecial(
       out.yaw += yawDelta * Math.pow(Math.sin(cp * Math.PI), 0.7);
       return out;
     }
-    case 'spin': return spinPose(cp);
+    case 'spin': {
+      if (variant === EnemyArchetype.RANGED) {
+        // Gloom Wisp air spin: floats high, never touches the ground,
+        // arms trail like fins, orb carried wide (accessory flare).
+        const a = Math.sin(cp * Math.PI);
+        return pose({
+          yaw: Math.PI * 2 * easeInOutQuad(cp),
+          lift: 0.34 * a,
+          tilt: 0.14 * a,
+          scaleX: 1 - a * 0.05, scaleY: 1 + a * 0.12, scaleZ: 1 - a * 0.05,
+          lArmZ: -0.9 * a, rArmZ: 0.9 * a,
+          earTilt: -0.2 * a,
+          tailWag: a * 0.55,
+          accessoryFlare: 0.1 * a,
+        });
+      }
+      if (variant === EnemyArchetype.ELITE) {
+        // Eclipse Noble cape turn: upright, graceful, cape flares wide.
+        const a = Math.sin(cp * Math.PI);
+        return pose({
+          yaw: Math.PI * 2 * easeInOutQuad(cp),
+          lift: 0.13 * a,
+          pitch: -0.06 * a,
+          scaleX: 1 + a * 0.04, scaleY: 1 + a * 0.04, scaleZ: 1 + a * 0.04,
+          lArmZ: -1.7 * a, rArmZ: 1.7 * a,
+          lArmLift: 0.24 * a, rArmLift: 0.24 * a, armOut: 0.16 * a,
+          earTilt: -0.08 * a,
+          tailWag: a * 0.3,
+          accessoryFlare: 0.1 * a,
+        });
+      }
+      return spinPose(cp);
+    }
     case 'dizzy': return dizzyPose(cp);
     case 'cheer': return cheerPose(cp);
     case 'stretch': return stretchPose(cp, geom);
     case 'bow': return bowPose(cp, geom);
     case 'backflip': return backflipPose(cp, geom);
     case 'dance': return dancePose(cp);
+    case 'stomp': return stompPose(cp);
+    case 'roar': return roarPose(cp);
   }
 }
 
@@ -594,6 +690,8 @@ export interface SpecialFrame {
   kind: SpecialKind;
   progress: number;
   yawDelta: number;
+  /** Enemy archetype, so roll/spin sample their character variant. */
+  variant?: EnemyArchetype;
   /** True only on the frame the special starts (particle cue). */
   started: boolean;
   /** When cancelling, the frozen pose to blend out from + blend progress. */
@@ -616,6 +714,21 @@ interface UnitTrack {
   stretchedThisIdle: boolean;
   victoryStep: number;
   victoryNextAt: number;
+  /** Next time an enemy may show its idle character special. */
+  nextIdleSpecialAt: number;
+  /** King roar cooldown (phase roar + idle roar share it). */
+  roarReadyAt: number;
+  prevBossPhase: number;
+}
+
+/** Stable 0..n hash of a unit id: idle phase offsets without Math.random. */
+export function hashUnitId(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % 1000;
 }
 
 const CANCEL_BLEND_SECONDS = 0.1;
@@ -669,6 +782,10 @@ export class BattleMotionDirector {
         stretchedThisIdle: false,
         victoryStep: 0,
         victoryNextAt: 0,
+        // Deterministic per-unit offset so a pack never specials in sync.
+        nextIdleSpecialAt: this.clock + 2.5 + (hashUnitId(id) % 40) / 10,
+        roarReadyAt: 0,
+        prevBossPhase: 0,
       };
       this.tracks.set(id, track);
     }
@@ -751,6 +868,7 @@ export class BattleMotionDirector {
         started = true;
         if (kind === 'roll') track.rollReadyAt = now + ROLL_COOLDOWN;
         if (kind === 'dizzy') track.dizzyReadyAt = now + DIZZY_COOLDOWN;
+        if (kind === 'roar') track.roarReadyAt = now + 7;
       };
 
       if (!track.active && calm && capOk) {
@@ -764,7 +882,15 @@ export class BattleMotionDirector {
           (u) => u.team !== unit.team && u.state === UnitState.WINDUP && u.targetId === unit.id,
         );
 
-        if (isPlayer && phase === GamePhase.VICTORY && this.victoryAt >= 0) {
+        if (
+          unit.isBoss &&
+          unit.bossPhase > track.prevBossPhase &&
+          now >= track.roarReadyAt &&
+          gapOk
+        ) {
+          // King roars on phase change; he never rolls or goes dizzy.
+          start('roar', SPECIAL_DURATIONS.roar);
+        } else if (isPlayer && phase === GamePhase.VICTORY && this.victoryAt >= 0) {
           // Victory: backflip, then bow, then dance. Never in normal battle.
           if (now >= track.victoryNextAt) {
             const seq: SpecialKind[] = ['backflip', 'bow', 'dance'];
@@ -782,8 +908,13 @@ export class BattleMotionDirector {
           now >= track.dizzyReadyAt &&
           gapOk
         ) {
-          // Dizzy only right after hurt recovery at low HP; never replaces death.
-          start('dizzy', SPECIAL_DURATIONS.dizzy);
+          // Dizzy only right after hurt recovery at low HP; never replaces
+          // death. The King answers with a roar instead.
+          if (unit.isBoss) {
+            if (now >= track.roarReadyAt) start('roar', SPECIAL_DURATIONS.roar);
+          } else {
+            start('dizzy', SPECIAL_DURATIONS.dizzy);
+          }
         } else if (
           isPlayer &&
           now <= this.pendingCheerUntil &&
@@ -803,7 +934,7 @@ export class BattleMotionDirector {
           this.pendingSpinUntil = -1;
           start('spin', SPECIAL_DURATIONS.spin);
         } else if (
-          isHero &&
+          isPlayer &&
           unit.state === UnitState.MOVING &&
           target &&
           speed > 0.6 &&
@@ -827,11 +958,51 @@ export class BattleMotionDirector {
           !slamTelegraphActive &&
           (distToTarget - unit.attackRange > 4.2 || (!enemiesAlive && isPlayer))
         ) {
-          // Long reposition / between-wave travel: roll replaces the hop
-          // for this segment and still ends exactly at the destination.
-          // Regular enemies may roll too; everything else is hero-only.
+          // Long reposition / between-wave travel: the character special
+          // replaces the hop for this segment and still ends exactly at
+          // the destination. Shadowling pounce-rolls, Wisp/Eclipse spin
+          // (air / cape turn), Bramble stomps, King roars — no tank/boss
+          // ground roll.
           const dur = Math.min(0.7, Math.max(0.55, 2.4 / speed));
-          start('roll', dur, yawDelta);
+          if (unit.team === Team.ENEMY && unit.archetype === EnemyArchetype.TANK) {
+            start('stomp', SPECIAL_DURATIONS.stomp);
+          } else if (unit.team === Team.ENEMY && unit.archetype === EnemyArchetype.BOSS) {
+            if (now >= track.roarReadyAt) start('roar', SPECIAL_DURATIONS.roar);
+          } else if (
+            unit.team === Team.ENEMY &&
+            (unit.archetype === EnemyArchetype.RANGED ||
+              unit.archetype === EnemyArchetype.ELITE)
+          ) {
+            start('spin', 0.62);
+          } else {
+            start('roll', dur, yawDelta);
+          }
+        } else if (
+          unit.team === Team.ENEMY &&
+          unit.state === UnitState.IDLE &&
+          now >= track.nextIdleSpecialAt &&
+          gapOk &&
+          !windupAimedAtMe &&
+          !slamTelegraphActive
+        ) {
+          // Idle character beat, offset per unit: claw stretch, air spin,
+          // stomp, cape turn, roar. Capped at 2 specials arena-wide.
+          track.nextIdleSpecialAt = now + 6 + (hashUnitId(unit.id) % 50) / 10;
+          switch (unit.archetype) {
+            case EnemyArchetype.RANGED:
+            case EnemyArchetype.ELITE:
+              start('spin', 0.62);
+              break;
+            case EnemyArchetype.TANK:
+              start('stomp', SPECIAL_DURATIONS.stomp);
+              break;
+            case EnemyArchetype.BOSS:
+              if (now >= track.roarReadyAt) start('roar', SPECIAL_DURATIONS.roar);
+              break;
+            default:
+              start('stretch', SPECIAL_DURATIONS.stretch);
+              break;
+          }
         } else if (
           isPlayer &&
           unit.state === UnitState.IDLE &&
@@ -868,6 +1039,7 @@ export class BattleMotionDirector {
           kind: track.active.kind,
           progress,
           yawDelta: track.active.yawDelta,
+          variant: unit.archetype,
           started,
           cancelFrom: null,
           cancelProgress: 0,
@@ -883,6 +1055,7 @@ export class BattleMotionDirector {
           kind: track.cancelFrom.kind,
           progress: track.cancelFrom.progress,
           yawDelta: track.cancelFrom.yawDelta,
+          variant: unit.archetype,
           started: false,
           cancelFrom: track.cancelFrom,
           cancelProgress,
@@ -893,6 +1066,7 @@ export class BattleMotionDirector {
       track.prevState = unit.state;
       track.prevX = unit.x;
       track.prevZ = unit.z;
+      track.prevBossPhase = Math.max(track.prevBossPhase, unit.bossPhase);
     }
 
     return frames;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getCharacterById, type SpritelingEarStyle } from '../data/characters';
 import type {
   CharacterCustomization,
@@ -9,6 +10,7 @@ import { EnemyArchetype, UnitState, type UnitSnapshot } from '../types';
 import {
   addPoseDelta,
   clamp01,
+  hashUnitId,
   DEFAULT_MOTION_GEOM,
   lerpPose,
   neutralPose,
@@ -81,6 +83,13 @@ export interface ModularPlushRig {
   flameParts: THREE.Object3D[];
   tailGroup?: THREE.Group;
   animState: AnimBlendState;
+  /** Enemy rigs only: archetype + named animated parts + slot anchors. */
+  enemyArchetype?: EnemyArchetype;
+  enemyParts?: Record<string, THREE.Object3D>;
+  slotAnchors?: {
+    armX: number; armY: number; armZ: number;
+    legX: number; legY: number; legZ: number;
+  };
   /** Pivot + clearance radius for rolls/flips, incl. costume/headwear. */
   motionGeom: MotionGeom;
   currentExpression: ExpressionId;
@@ -259,14 +268,17 @@ function applyBodyPose(
     offZ - _pivotWorld.z,
   );
 
+  const anchors = rig.slotAnchors ?? {
+    armX: 0.67, armY: 0.74, armZ: 0.07, legX: 0.26, legY: 0.21, legZ: 0.1,
+  };
   rig.leftArmSlot.rotation.set(poseIn.lArmX, 0, poseIn.lArmZ);
   rig.rightArmSlot.rotation.set(poseIn.rArmX, 0, poseIn.rArmZ);
-  rig.leftArmSlot.position.set(-0.67 - poseIn.armOut, 0.74 + poseIn.lArmLift, 0.07);
-  rig.rightArmSlot.position.set(0.67 + poseIn.armOut, 0.74 + poseIn.rArmLift, 0.07);
+  rig.leftArmSlot.position.set(-anchors.armX - poseIn.armOut, anchors.armY + poseIn.lArmLift, anchors.armZ);
+  rig.rightArmSlot.position.set(anchors.armX + poseIn.armOut, anchors.armY + poseIn.rArmLift, anchors.armZ);
   rig.leftLegSlot.rotation.set(poseIn.lLegX, 0, poseIn.lLegZ);
   rig.rightLegSlot.rotation.set(poseIn.rLegX, 0, poseIn.rLegZ);
-  rig.leftLegSlot.position.set(-0.26, 0.21 + poseIn.legLift, 0.1 + poseIn.legFwd);
-  rig.rightLegSlot.position.set(0.26, 0.21 + poseIn.legLift, 0.1 + poseIn.legFwd);
+  rig.leftLegSlot.position.set(-anchors.legX, anchors.legY + poseIn.legLift, anchors.legZ + poseIn.legFwd);
+  rig.rightLegSlot.position.set(anchors.legX, anchors.legY + poseIn.legLift, anchors.legZ + poseIn.legFwd);
   rig.earsSlot.rotation.x = poseIn.earTilt + s.lagX * 0.4;
   if (rig.tailGroup) rig.tailGroup.rotation.y = poseIn.tailWag;
   rig.mouthSlot.scale.set(
@@ -2109,12 +2121,616 @@ export function buildModularPlushRig(
   return rig;
 }
 
-let sharedEnemyBlobGeo: THREE.SphereGeometry | null = null;
-function getSharedEnemyBlobGeo(): THREE.SphereGeometry {
-  if (!sharedEnemyBlobGeo) {
-    sharedEnemyBlobGeo = new THREE.SphereGeometry(0.64, 20, 16);
+/* ------------------------------------------------------------------ */
+/* Enemy plush rigs: five distinct silhouettes, shared merged geometry */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Modeling split (hamzar: Shadowling/Bramble/King, Piyo: Gloom/Eclipse,
+ * integrated here): every enemy is a stitched plush with a role-readable
+ * silhouette — slim pouncing triangle, floating teardrop wisp, wide
+ * fortress dome, tall caped noble, giant crowned king. Static parts are
+ * merged per material role and cached per archetype, so a wave of enemies
+ * shares ~14 geometries each instead of building hundreds of meshes.
+ * Gameplay radius/hitbox/timing are untouched; only the visual rig and
+ * its pose animation change.
+ */
+
+type EnemyRole =
+  | 'body' | 'dark' | 'cream' | 'accent' | 'extra'
+  | 'gold' | 'glow' | 'gem' | 'white' | 'ghost';
+type EnemySlot =
+  | 'torso' | 'eyes' | 'mouth' | 'armL' | 'armR' | 'legL' | 'legR'
+  | 'ears' | 'headwear' | 'accessory' | 'back' | 'tail';
+
+/** [geometry, x,y,z, rotX,rotY,rotZ, scaleX,scaleY,scaleZ] */
+type GeoSpec = [
+  THREE.BufferGeometry, number, number, number,
+  number?, number?, number?, number?, number?, number?,
+];
+
+const GEO_SPHERE = new THREE.SphereGeometry(1, 20, 15);
+const GEO_CONE = new THREE.ConeGeometry(1, 1, 14);
+const GEO_CAPSULE = new THREE.CapsuleGeometry(1, 1, 6, 14);
+const GEO_BOX = new THREE.BoxGeometry(1, 1, 1);
+const GEO_OCTA = new THREE.OctahedronGeometry(1, 0);
+
+const sph = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0): GeoSpec =>
+  [GEO_SPHERE, x, y, z, rx, ry, rz, sx, sy, sz];
+const cone = (x: number, y: number, z: number, r: number, h: number, rx = 0, ry = 0, rz = 0, flat = 1): GeoSpec =>
+  [GEO_CONE, x, y, z, rx, ry, rz, r, h, r * flat];
+const capsule = (x: number, y: number, z: number, r: number, len: number, rx = 0, ry = 0, rz = 0): GeoSpec =>
+  [GEO_CAPSULE, x, y, z, rx, ry, rz, r, len / 3, r];
+const cyl = (x: number, y: number, z: number, rTop: number, rBottom: number, h: number, rx = 0, ry = 0, rz = 0): GeoSpec =>
+  [new THREE.CylinderGeometry(rTop, rBottom, h, 18), x, y, z, rx, ry, rz, 1, 1, 1];
+const torus = (x: number, y: number, z: number, r: number, tube: number, rx = 0, ry = 0, rz = 0, arc = Math.PI * 2): GeoSpec =>
+  [new THREE.TorusGeometry(r, tube, 10, 30, arc), x, y, z, rx, ry, rz, 1, 1, 1];
+const octa = (x: number, y: number, z: number, s: number, sy = s): GeoSpec =>
+  [GEO_OCTA, x, y, z, 0, 0, 0, s, sy, s];
+const tube = (pts: Array<[number, number, number]>, r: number): GeoSpec => [
+  new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z))),
+    20, r, 8, false,
+  ),
+  0, 0, 0, 0, 0, 0, 1, 1, 1,
+];
+/** Stitch dashes around a belly ellipse, facing +Z. */
+function stitches(cx: number, cy: number, cz: number, rx: number, ry: number, n = 12): GeoSpec[] {
+  const out: GeoSpec[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    out.push([
+      GEO_BOX,
+      cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, cz - Math.abs(Math.cos(a)) * 0.05,
+      0, 0, a + Math.PI / 2, 0.055, 0.016, 0.016,
+    ]);
   }
-  return sharedEnemyBlobGeo;
+  return out;
+}
+
+interface EnemyStructure {
+  palette: Record<EnemyRole, string>;
+  pattern: 'streak' | 'swirl' | 'bark' | 'stars' | 'ermine';
+  anchors: NonNullable<ModularPlushRig['slotAnchors']>;
+  slotPos: Partial<Record<EnemySlot, [number, number, number]>>;
+  slots: Partial<Record<EnemySlot, Array<[EnemyRole, THREE.BufferGeometry]>>>;
+  /** Named animated parts: name -> parent slot + merged role geometries. */
+  parts: Record<string, { parent: EnemySlot; pos: [number, number, number]; meshes: Array<[EnemyRole, THREE.BufferGeometry]> }>;
+  shadowScale: number;
+  shadowOpacity: number;
+}
+
+class EnemyCollector {
+  private slotSpecs = new Map<EnemySlot, Map<EnemyRole, GeoSpec[]>>();
+  private partSpecs = new Map<string, { parent: EnemySlot; pos: [number, number, number]; roles: Map<EnemyRole, GeoSpec[]> }>();
+
+  add(slot: EnemySlot, role: EnemyRole, specs: GeoSpec[]): void {
+    let roles = this.slotSpecs.get(slot);
+    if (!roles) { roles = new Map(); this.slotSpecs.set(slot, roles); }
+    roles.set(role, [...(roles.get(role) ?? []), ...specs]);
+  }
+
+  part(name: string, parent: EnemySlot, pos: [number, number, number], role: EnemyRole, specs: GeoSpec[]): void {
+    let part = this.partSpecs.get(name);
+    if (!part) { part = { parent, pos, roles: new Map() }; this.partSpecs.set(name, part); }
+    part.roles.set(role, [...(part.roles.get(role) ?? []), ...specs]);
+  }
+
+  build(): Pick<EnemyStructure, 'slots' | 'parts'> {
+    const merge = (specs: GeoSpec[]): THREE.BufferGeometry => {
+      const geos = specs.map(([geo, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1]) => {
+        // Octahedron is non-indexed; normalize so merges never fail.
+        const g = geo.index ? geo.toNonIndexed() : geo.clone();
+        const m = new THREE.Matrix4().compose(
+          new THREE.Vector3(x, y, z),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
+          new THREE.Vector3(sx, sy, sz),
+        );
+        g.applyMatrix4(m);
+        return g;
+      });
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) throw new Error('enemy geometry merge failed');
+      return merged;
+    };
+    const slots: EnemyStructure['slots'] = {};
+    this.slotSpecs.forEach((roles, slot) => {
+      slots[slot] = [...roles.entries()].map(([role, specs]) => [role, merge(specs)]);
+    });
+    const parts: EnemyStructure['parts'] = {};
+    this.partSpecs.forEach((part, name) => {
+      parts[name] = {
+        parent: part.parent,
+        pos: part.pos,
+        meshes: [...part.roles.entries()].map(([role, specs]) => [role, merge(specs)]),
+      };
+    });
+    return { slots, parts };
+  }
+}
+
+/** Shared face: big plush eyes, angled brows, mouth + fangs per character. */
+function addEnemyFace(
+  c: EnemyCollector,
+  opts: {
+    eyeY: number; eyeZ: number; eyeX: number; eyeR: number;
+    eyeRole: EnemyRole; browTilt: number; browY?: number;
+    lidRole?: EnemyRole; pupil?: boolean; catchlight?: boolean;
+    mouth: GeoSpec[]; mouthRole?: EnemyRole; fangs?: GeoSpec[];
+  },
+): void {
+  const eyes: GeoSpec[] = [];
+  const dark: GeoSpec[] = [];
+  const white: GeoSpec[] = [];
+  for (const s of [-1, 1]) {
+    eyes.push(sph(s * opts.eyeX, opts.eyeY, opts.eyeZ, opts.eyeR, opts.eyeR * 1.18, opts.eyeR * 0.55));
+    if (opts.pupil) {
+      dark.push(sph(s * opts.eyeX, opts.eyeY, opts.eyeZ + opts.eyeR * 0.42, opts.eyeR * 0.42, opts.eyeR * 0.55, opts.eyeR * 0.3));
+    }
+    if (opts.catchlight) {
+      white.push(sph(s * opts.eyeX + opts.eyeR * 0.3, opts.eyeY + opts.eyeR * 0.4, opts.eyeZ + opts.eyeR * 0.5, opts.eyeR * 0.26, opts.eyeR * 0.26, opts.eyeR * 0.2));
+    }
+    // Angled enemy brow, sloping down toward the nose.
+    dark.push(capsule(
+      s * opts.eyeX, (opts.browY ?? opts.eyeY + opts.eyeR * 1.55), opts.eyeZ + 0.02,
+      0.02, 0.13, 0, 0, Math.PI / 2 + s * opts.browTilt,
+    ));
+  }
+  c.add('eyes', opts.eyeRole, eyes);
+  if (dark.length) c.add('eyes', 'dark', dark);
+  if (white.length) c.add('eyes', 'white', white);
+  if (opts.lidRole) {
+    c.add('eyes', opts.lidRole, [-1, 1].map((s) =>
+      sph(s * opts.eyeX, opts.eyeY + opts.eyeR * 0.62, opts.eyeZ + 0.012, opts.eyeR * 1.08, opts.eyeR * 0.62, opts.eyeR * 0.6)));
+  }
+  c.add('mouth', opts.mouthRole ?? 'dark', opts.mouth);
+  if (opts.fangs?.length) c.add('mouth', 'white', opts.fangs);
+}
+
+function buildShadowling(c: EnemyCollector): void {
+  // Slim forward-leaning triangle body, cream stitched belly, back spikes.
+  c.add('torso', 'body', [sph(0, 0.58, 0, 0.46, 0.56, 0.42, 0.18)]);
+  c.add('torso', 'dark', [
+    cone(0, 0.98, -0.30, 0.11, 0.34, -0.7),
+    cone(0, 0.78, -0.40, 0.10, 0.30, -0.9),
+    cone(0, 0.56, -0.44, 0.09, 0.26, -1.1),
+    ...stitches(0, 0.42, 0.43, 0.24, 0.29),
+  ]);
+  c.add('torso', 'cream', [sph(0, 0.42, 0.30, 0.27, 0.33, 0.16, 0.15)]);
+  addEnemyFace(c, {
+    eyeY: 0.85, eyeZ: 0.43, eyeX: 0.16, eyeR: 0.088, eyeRole: 'glow',
+    browTilt: -0.55, pupil: true,
+    mouth: [tube([[-0.12, 0.70, 0.47], [-0.06, 0.64, 0.49], [0, 0.70, 0.50], [0.06, 0.64, 0.49], [0.12, 0.70, 0.47]], 0.017)],
+    fangs: [cone(-0.07, 0.62, 0.48, 0.03, 0.12, Math.PI), cone(0.07, 0.62, 0.48, 0.03, 0.12, Math.PI)],
+  });
+  // Long swept-back ears with accent inner ear.
+  for (const s of [-1, 1]) {
+    c.add('ears', 'body', [cone(s * 0.25, 0.19, -0.06, 0.14, 0.55, -0.62, 0, s * -0.34)]);
+    c.add('ears', 'accent', [cone(s * 0.235, 0.13, 0.015, 0.07, 0.30, -0.62, 0, s * -0.34, 0.55)]);
+  }
+  // Long arms, big paws, three white claws each.
+  for (const s of [-1, 1]) {
+    const slot = s < 0 ? 'armL' : 'armR';
+    c.add(slot, 'body', [
+      capsule(s * 0.10, -0.22, 0.02, 0.105, 0.42, 0, 0, s * 0.24),
+      sph(s * 0.19, -0.47, 0.07, 0.155, 0.14, 0.16),
+    ]);
+    c.add(slot, 'white', [-0.09, 0, 0.09].map((dx) =>
+      cone(s * 0.19 + dx, -0.55, 0.20, 0.042, 0.21, 1.85, 0, dx * 2.2)));
+    c.add(s < 0 ? 'legL' : 'legR', 'dark', [sph(0, -0.07, 0.07, 0.15, 0.09, 0.23)]);
+  }
+  // Thin tail with arrow tip.
+  c.add('tail', 'dark', [cone(0, 0.13, -0.24, 0.085, 0.58, -0.95)]);
+  c.part('tailTip', 'tail', [0, 0.30, -0.47], 'accent', [
+    cone(0, 0, 0, 0.11, 0.24, -0.95, 0, 0, 0.4),
+  ]);
+}
+
+function buildGloomWisp(c: EnemyCollector): void {
+  // Floating teardrop: round head-body, tapering ghost-flame tail, no feet.
+  c.add('torso', 'body', [
+    sph(0, 0.94, 0, 0.40, 0.47, 0.37),
+    sph(0, 0.60, -0.02, 0.30, 0.34, 0.28),
+  ]);
+  c.add('torso', 'cream', [sph(0, 0.74, 0.31, 0.20, 0.25, 0.12)]);
+  c.add('torso', 'glow', [torus(0, 0.74, 0.42, 0.10, 0.022, 0, 0, 0.6, 4.4)]);
+  // Hood with brim and glowing tip.
+  c.add('headwear', 'dark', [cone(0, 0.23, -0.15, 0.42, 0.60, -0.32)]);
+  c.add('headwear', 'accent', [torus(0, -0.01, -0.01, 0.32, 0.06, 1.28)]);
+  c.part('hoodTip', 'headwear', [0, 0.55, -0.28], 'glow', [octa(0, 0, 0, 0.075, 0.11)]);
+  addEnemyFace(c, {
+    eyeY: 1.09, eyeZ: 0.36, eyeX: 0.15, eyeR: 0.092, eyeRole: 'glow',
+    browTilt: -0.4,
+    mouth: [torus(0, 0.94, 0.415, 0.052, 0.019)],
+  });
+  // Side fins.
+  for (const s of [-1, 1]) {
+    c.add('ears', 'accent', [cone(s * 0.42, 0.02, -0.02, 0.15, 0.34, 0, 0, s * -1.05, 0.42)]);
+    const slot = s < 0 ? 'armL' : 'armR';
+    c.add(slot, 'body', [
+      capsule(s * 0.07, -0.13, 0.10, 0.085, 0.26, -0.5, 0, s * 0.45),
+      sph(s * 0.01, -0.33, 0.33, 0.095, 0.09, 0.095),
+    ]);
+  }
+  // Energy orb held in front, ringed; grows while casting.
+  c.part('orb', 'accessory', [0, 0.66, 0.52], 'glow', [sph(0, 0, 0, 0.17, 0.17, 0.17)]);
+  c.part('orb', 'accessory', [0, 0.66, 0.52], 'accent', [
+    torus(0, 0, 0, 0.24, 0.021, 1.15, 0, 0.35),
+    octa(0.20, 0.10, 0, 0.05, 0.075),
+  ]);
+  // Wavy translucent flame tail.
+  c.add('tail', 'ghost', [
+    cone(0, -0.20, -0.04, 0.20, 0.46, Math.PI + 0.18),
+    cone(-0.15, -0.14, -0.08, 0.13, 0.34, Math.PI + 0.42, 0, 0.3),
+    cone(0.15, -0.14, -0.08, 0.13, 0.34, Math.PI + 0.42, 0, -0.3),
+  ]);
+}
+
+function buildBramblePuff(c: EnemyCollector): void {
+  // Wide low fortress dome, bark-ring belly, thorn shoulders, leaf cap.
+  c.add('torso', 'body', [
+    sph(0, 0.56, 0, 0.64, 0.52, 0.54),
+    sph(0, 0.80, -0.04, 0.52, 0.40, 0.46),
+  ]);
+  c.add('torso', 'cream', [sph(0, 0.41, 0.43, 0.36, 0.30, 0.17)]);
+  c.add('torso', 'extra', [
+    torus(0, 0.41, 0.585, 0.08, 0.018, 0, 0, 0.4, 5.2),
+    torus(0, 0.41, 0.575, 0.15, 0.018, 0, 0, 2.2, 5.2),
+    torus(0, 0.41, 0.555, 0.22, 0.018, 0, 0, 4.0, 5.2),
+    sph(-0.57, 0.77, 0, 0.27, 0.24, 0.28),
+    sph(0.57, 0.77, 0, 0.27, 0.24, 0.28),
+  ]);
+  const thorns: GeoSpec[] = [];
+  for (const s of [-1, 1]) {
+    thorns.push(
+      cone(s * 0.62, 1.02, -0.05, 0.075, 0.28, -0.25, 0, s * -0.35),
+      cone(s * 0.74, 0.88, 0.10, 0.065, 0.24, 0.2, 0, s * -0.8),
+      cone(s * 0.50, 1.04, 0.16, 0.06, 0.22, 0.35, 0, s * -0.15),
+    );
+  }
+  thorns.push(
+    cone(0, 1.16, -0.28, 0.08, 0.30, -0.5),
+    cone(-0.24, 1.08, -0.36, 0.07, 0.26, -0.65, 0, 0.25),
+    cone(0.24, 1.08, -0.36, 0.07, 0.26, -0.65, 0, -0.25),
+  );
+  c.add('torso', 'dark', thorns);
+  addEnemyFace(c, {
+    eyeY: 0.91, eyeZ: 0.52, eyeX: 0.19, eyeR: 0.078, eyeRole: 'dark',
+    browTilt: -0.62, lidRole: 'body', catchlight: true,
+    mouth: [tube([[-0.11, 0.75, 0.60], [0, 0.80, 0.62], [0.11, 0.75, 0.60]], 0.019)],
+    fangs: [cone(0.09, 0.81, 0.59, 0.032, 0.13)],
+  });
+  // Leaf cap sprout.
+  c.add('ears', 'accent', [
+    cone(0, 0.20, 0, 0.15, 0.40, -0.15, 0, 0, 0.38),
+    cone(-0.17, 0.13, -0.03, 0.12, 0.32, -0.1, 0, 0.65, 0.38),
+    cone(0.17, 0.13, -0.03, 0.12, 0.32, -0.1, 0, -0.65, 0.38),
+  ]);
+  c.add('ears', 'extra', [capsule(0, 0.0, 0, 0.035, 0.14)]);
+  for (const s of [-1, 1]) {
+    const slot = s < 0 ? 'armL' : 'armR';
+    c.add(slot, 'body', [capsule(s * 0.12, -0.20, 0, 0.175, 0.40, 0, 0, s * 0.18)]);
+    c.add(slot, 'extra', [sph(s * 0.21, -0.46, 0.06, 0.205, 0.19, 0.21)]);
+    c.add(slot, 'cream', [-0.1, 0, 0.1].map((dx) =>
+      cone(s * 0.21 + dx, -0.58, 0.16, 0.045, 0.16, 2.2, 0, dx * 1.6)));
+    c.add(s < 0 ? 'legL' : 'legR', 'extra', [
+      cyl(0, -0.05, 0, 0.155, 0.175, 0.30),
+      sph(0, -0.15, 0.06, 0.20, 0.095, 0.25),
+    ]);
+  }
+  c.add('tail', 'accent', [cone(0, 0.06, -0.16, 0.13, 0.34, -1.15, 0, 0, 0.4)]);
+}
+
+function buildEclipseNoble(c: EnemyCollector): void {
+  // Tall slim noble: robe cone, crescent vest, high collar, split cape.
+  c.add('torso', 'body', [
+    cyl(0, 0.46, 0, 0.25, 0.50, 0.82),
+    sph(0, 0.32, 0, 0.42, 0.34, 0.37),
+    sph(0, 0.94, 0, 0.345, 0.37, 0.31),
+  ]);
+  c.add('torso', 'gold', [
+    torus(0, 0.09, 0, 0.455, 0.035, Math.PI / 2),
+    torus(0, 0.90, 0.345, 0.135, 0.036, 0, 0, 2.35, 4.3),
+  ]);
+  c.add('torso', 'cream', [sph(0, 0.90, 0.21, 0.26, 0.33, 0.15)]);
+  c.add('torso', 'extra', [sph(0, 1.35, 0.02, 0.30, 0.315, 0.285)]);
+  // Eclipse mark on the forehead.
+  c.add('torso', 'gold', [torus(0, 1.55, 0.26, 0.072, 0.016)]);
+  c.add('torso', 'dark', [sph(0, 1.55, 0.265, 0.056, 0.056, 0.03)]);
+  addEnemyFace(c, {
+    eyeY: 1.37, eyeZ: 0.29, eyeX: 0.125, eyeR: 0.07, eyeRole: 'dark',
+    browTilt: -0.28, lidRole: 'extra', catchlight: true,
+    mouth: [tube([[-0.07, 1.21, 0.32], [0.01, 1.18, 0.335], [0.09, 1.23, 0.32]], 0.016)],
+    fangs: [cone(0.06, 1.15, 0.32, 0.024, 0.09, Math.PI)],
+  });
+  // High collar (animated: flares on windup, folds when hurt).
+  c.part('collar', 'back', [0, 1.10, -0.20], 'body', [[new THREE.CylinderGeometry(0.52, 0.29, 0.46, 18), 0, 0.06, 0, -0.34, 0, 0, 1, 1, 0.60]]);
+  c.part('collar', 'back', [0, 1.10, -0.20], 'gold', [[new THREE.TorusGeometry(0.51, 0.03, 10, 30), 0, 0.29, -0.08, Math.PI / 2 - 0.34, 0, 0, 1, 0.60, 1]]);
+  // Split swallowtail cape with gold edge.
+  c.part('cape', 'tail', [0, 0.98, -0.30], 'body', [
+    cone(-0.23, -0.38, -0.04, 0.27, 0.92, Math.PI + 0.14, 0, 0.16, 0.30),
+    cone(0.23, -0.38, -0.04, 0.27, 0.92, Math.PI + 0.14, 0, -0.16, 0.30),
+  ]);
+  c.part('cape', 'tail', [0, 0.98, -0.30], 'gold', [
+    cone(-0.25, -0.52, -0.075, 0.20, 0.62, Math.PI + 0.14, 0, 0.16, 0.22),
+    cone(0.25, -0.52, -0.075, 0.20, 0.62, Math.PI + 0.14, 0, -0.16, 0.22),
+  ]);
+  for (const s of [-1, 1]) {
+    c.add('ears', 'extra', [cone(s * 0.25, 0.06, -0.02, 0.09, 0.36, -0.12, 0, s * -0.20)]);
+    const slot = s < 0 ? 'armL' : 'armR';
+    c.add(slot, 'body', [capsule(s * 0.07, -0.20, 0.02, 0.09, 0.36, 0, 0, s * 0.22)]);
+    c.add(slot, 'cream', [sph(s * 0.14, -0.43, 0.06, 0.10, 0.095, 0.10)]);
+    c.add(s < 0 ? 'legL' : 'legR', 'dark', [sph(0, -0.15, 0.09, 0.11, 0.08, 0.21)]);
+    c.add(s < 0 ? 'legL' : 'legR', 'gold', [cone(0, -0.16, 0.30, 0.05, 0.14, 1.45)]);
+  }
+  // Plush rapier in the right paw.
+  c.part('weapon', 'armR', [0.15, -0.44, 0.08], 'gold', [
+    torus(0, -0.04, 0.02, 0.075, 0.02, 1.1),
+    cyl(0, 0.05, -0.03, 0.028, 0.028, 0.14, 0.5),
+  ]);
+  c.part('weapon', 'armR', [0.15, -0.44, 0.08], 'white', [
+    cyl(0, -0.30, 0.10, 0.016, 0.020, 0.52, 0.42),
+    cone(0, -0.60, 0.21, 0.032, 0.14, Math.PI - 0.42),
+  ]);
+  // Small tilted crown + tilted eclipse halo.
+  c.part('crown', 'headwear', [0.11, 0.10, 0], 'gold', [
+    cyl(0, 0, 0, 0.135, 0.115, 0.11),
+    cone(-0.09, 0.11, 0, 0.045, 0.15),
+    cone(0.09, 0.11, 0, 0.045, 0.15),
+    cone(0, 0.13, -0.08, 0.045, 0.16),
+  ]);
+  c.part('halo', 'headwear', [0, 0.34, -0.06], 'gold', [torus(0, 0, 0, 0.335, 0.028, 1.18, 0, 0.22)]);
+  c.part('halo', 'headwear', [0, 0.34, -0.06], 'dark', [sph(0.05, 0.02, 0.01, 0.155, 0.155, 0.045, 1.18, 0, 0.22)]);
+}
+
+function buildKingUmbra(c: EnemyCollector): void {
+  // Giant wide king: ermine collar, shadow beard, eclipse belly emblem.
+  c.add('torso', 'body', [sph(0, 0.66, 0, 0.66, 0.60, 0.56)]);
+  c.add('torso', 'cream', [sph(0, 0.56, 0.43, 0.46, 0.45, 0.20)]);
+  c.add('torso', 'dark', [
+    sph(0, 0.64, 0.615, 0.165, 0.165, 0.05),
+    torus(0, 0.33, 0, 0.57, 0.07, Math.PI / 2),
+    ...stitches(0, 0.56, 0.60, 0.40, 0.39, 14),
+  ]);
+  c.add('torso', 'gold', [torus(0, 0.64, 0.62, 0.205, 0.032)]);
+  c.add('torso', 'gem', [
+    octa(0, 0.33, 0.60, 0.075, 0.10),
+    octa(-0.34, 0.33, 0.48, 0.06, 0.085),
+    octa(0.34, 0.33, 0.48, 0.06, 0.085),
+  ]);
+  // Fur collar with ermine spots.
+  c.part('collar', 'torso', [0, 0.94, 0.0], 'cream', [
+    [new THREE.TorusGeometry(0.50, 0.16, 14, 30), 0, 0, 0, Math.PI / 2, 0, 0, 1, 1, 0.92],
+  ]);
+  c.part('collar', 'torso', [0, 0.94, 0.0], 'dark', [
+    sph(-0.30, 0.10, 0.44, 0.055, 0.075, 0.04),
+    sph(0.05, 0.14, 0.50, 0.055, 0.075, 0.04),
+    sph(0.38, 0.08, 0.40, 0.055, 0.075, 0.04),
+  ]);
+  // Shadow beard under the grin.
+  c.part('beard', 'torso', [0, 0.76, 0.56], 'dark', [
+    cone(0, -0.20, 0.02, 0.30, 0.52, Math.PI - 0.22, 0, 0, 0.55),
+    cone(-0.20, -0.12, -0.02, 0.17, 0.40, Math.PI - 0.15, 0, 0.28, 0.5),
+    cone(0.20, -0.12, -0.02, 0.17, 0.40, Math.PI - 0.15, 0, -0.28, 0.5),
+  ]);
+  addEnemyFace(c, {
+    eyeY: 1.15, eyeZ: 0.52, eyeX: 0.19, eyeR: 0.086, eyeRole: 'glow',
+    browTilt: -0.5, pupil: true, browY: 1.30,
+    mouth: [tube([[-0.14, 1.01, 0.58], [0, 0.95, 0.61], [0.14, 1.01, 0.58]], 0.021)],
+    fangs: [
+      cone(-0.10, 0.94, 0.58, 0.034, 0.13, Math.PI),
+      cone(0.10, 0.94, 0.58, 0.034, 0.13, Math.PI),
+      cone(-0.045, 0.94, 0.59, 0.028, 0.10),
+      cone(0.045, 0.94, 0.59, 0.028, 0.10),
+    ],
+  });
+  // Armored shoulders, big arms, blunt claws.
+  for (const s of [-1, 1]) {
+    c.add('torso', 'extra', [sph(s * 0.58, 0.94, 0, 0.28, 0.245, 0.29)]);
+    c.add('torso', 'gold', [torus(s * 0.58, 0.94, 0, 0.27, 0.035, 0, 0, s * 0.5, 3.6)]);
+    const slot = s < 0 ? 'armL' : 'armR';
+    c.add(slot, 'body', [
+      capsule(s * 0.10, -0.24, 0, 0.165, 0.44, 0, 0, s * 0.20),
+      sph(s * 0.19, -0.52, 0.06, 0.19, 0.175, 0.20),
+    ]);
+    c.add(slot, 'gold', [torus(s * 0.155, -0.40, 0.03, 0.155, 0.032, 1.35, 0, s * 0.2)]);
+    c.add(slot, 'cream', [-0.11, 0, 0.11].map((dx) =>
+      cone(s * 0.19 + dx, -0.66, 0.16, 0.05, 0.17, 2.25, 0, dx * 1.5)));
+    c.add(s < 0 ? 'legL' : 'legR', 'dark', [
+      cyl(0, -0.09, 0, 0.18, 0.20, 0.34),
+      sph(0, -0.22, 0.07, 0.23, 0.105, 0.29),
+    ]);
+  }
+  // Spiked mace-scepter in the right paw.
+  c.part('weapon', 'armR', [0.20, -0.54, 0.08], 'gold', [
+    cyl(0, -0.16, 0.03, 0.035, 0.045, 0.52, 0.35),
+    sph(0, -0.48, 0.12, 0.20, 0.20, 0.20),
+    cone(0, -0.70, 0.16, 0.07, 0.20, Math.PI - 0.35),
+    cone(-0.19, -0.48, 0.12, 0.06, 0.18, 0, 0, 1.35),
+    cone(0.19, -0.48, 0.12, 0.06, 0.18, 0, 0, -1.35),
+  ]);
+  c.part('weapon', 'armR', [0.20, -0.54, 0.08], 'gem', [octa(0, -0.48, 0.31, 0.085, 0.12)]);
+  // Big horned crown with red gem (falls on death).
+  const crownSpecs: GeoSpec[] = [cyl(0, 0, 0, 0.33, 0.29, 0.20)];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.3;
+    crownSpecs.push(cone(Math.cos(a) * 0.27, 0.20, Math.sin(a) * 0.27, 0.085, 0.27));
+  }
+  crownSpecs.push(
+    cone(-0.42, 0.10, 0, 0.09, 0.34, 0, 0, 0.85),
+    cone(0.42, 0.10, 0, 0.09, 0.34, 0, 0, -0.85),
+  );
+  c.part('crown', 'headwear', [0, 0.06, 0], 'gold', crownSpecs);
+  c.part('crown', 'headwear', [0, 0.06, 0], 'gem', [octa(0, 0.02, 0.35, 0.105, 0.15)]);
+  c.part('crown', 'headwear', [0, 0.06, 0], 'dark', [sph(0, 0.09, 0, 0.27, 0.11, 0.27)]);
+  // Spiked-ball tail.
+  c.add('tail', 'dark', [
+    capsule(0, 0.02, -0.22, 0.11, 0.36, 1.25),
+    sph(0, 0.10, -0.48, 0.20, 0.20, 0.20),
+    cone(0, 0.30, -0.48, 0.06, 0.18),
+    cone(-0.20, 0.10, -0.48, 0.055, 0.16, 0, 0, 1.4),
+    cone(0.20, 0.10, -0.48, 0.055, 0.16, 0, 0, -1.4),
+  ]);
+  c.part('tailTip', 'tail', [0, 0.10, -0.70], 'gold', [octa(0, 0, 0, 0.09, 0.13)]);
+}
+
+const ENEMY_STRUCTURES = new Map<EnemyArchetype, EnemyStructure>();
+
+function getEnemyStructure(archetype: EnemyArchetype): EnemyStructure {
+  const cached = ENEMY_STRUCTURES.get(archetype);
+  if (cached) return cached;
+  const c = new EnemyCollector();
+  let structure: EnemyStructure;
+  switch (archetype) {
+    case EnemyArchetype.RANGED:
+      buildGloomWisp(c);
+      structure = {
+        palette: {
+          body: '#4b3a6b', dark: '#2c2145', cream: '#8e7cc3', accent: '#5fb8d8',
+          extra: '#3a2d57', gold: '#f2c14e', glow: '#7fdcff', gem: '#9be7ff',
+          white: '#ffffff', ghost: '#7be0ff',
+        },
+        pattern: 'swirl',
+        anchors: { armX: 0.36, armY: 0.88, armZ: 0.10, legX: 0.16, legY: 0.2, legZ: 0.05 },
+        slotPos: { ears: [0, 1.04, 0], headwear: [0, 1.16, 0], tail: [0, 0.50, -0.05] },
+        ...c.build(), shadowScale: 0.62, shadowOpacity: 0.26,
+      };
+      break;
+    case EnemyArchetype.TANK:
+      buildBramblePuff(c);
+      structure = {
+        palette: {
+          body: '#4a7c3a', dark: '#2f5226', cream: '#e8d9ae', accent: '#62d672',
+          extra: '#6b4a2f', gold: '#f2c14e', glow: '#c8f7a8', gem: '#62d672',
+          white: '#fffaf0', ghost: '#62d672',
+        },
+        pattern: 'bark',
+        anchors: { armX: 0.58, armY: 0.64, armZ: 0.02, legX: 0.34, legY: 0.20, legZ: 0.06 },
+        slotPos: { ears: [0, 1.10, -0.02], tail: [0, 0.42, -0.50] },
+        ...c.build(), shadowScale: 1.0, shadowOpacity: 0.4,
+      };
+      break;
+    case EnemyArchetype.ELITE:
+      buildEclipseNoble(c);
+      structure = {
+        palette: {
+          body: '#2b2347', dark: '#17122b', cream: '#e8dff5', accent: '#ff78c8',
+          extra: '#cfc4e8', gold: '#f2c14e', glow: '#ffe9a8', gem: '#ff78c8',
+          white: '#f4f7ff', ghost: '#ff78c8',
+        },
+        pattern: 'stars',
+        anchors: { armX: 0.35, armY: 1.00, armZ: 0.04, legX: 0.16, legY: 0.24, legZ: 0.05 },
+        slotPos: { ears: [0, 1.57, 0], headwear: [0, 1.61, 0], back: [0, 0, 0], tail: [0, 0, 0] },
+        ...c.build(), shadowScale: 0.72, shadowOpacity: 0.32,
+      };
+      break;
+    case EnemyArchetype.BOSS:
+      buildKingUmbra(c);
+      structure = {
+        palette: {
+          body: '#4a2a7a', dark: '#2d1747', cream: '#f8f3eb', accent: '#ff62b0',
+          extra: '#38205e', gold: '#f2c14e', glow: '#ffd23e', gem: '#e23a4e',
+          white: '#fffaf0', ghost: '#ff62b0',
+        },
+        pattern: 'ermine',
+        anchors: { armX: 0.56, armY: 0.80, armZ: 0.04, legX: 0.38, legY: 0.26, legZ: 0.06 },
+        slotPos: { headwear: [0, 1.34, 0], tail: [0, 0.42, -0.52] },
+        ...c.build(), shadowScale: 1.05, shadowOpacity: 0.5,
+      };
+      break;
+    default:
+      buildShadowling(c);
+      structure = {
+        palette: {
+          body: '#5b3a8e', dark: '#2e1b4d', cream: '#f3e3c2', accent: '#b95cff',
+          extra: '#452a6e', gold: '#f2c14e', glow: '#e3b8ff', gem: '#b95cff',
+          white: '#fffaf0', ghost: '#b95cff',
+        },
+        pattern: 'streak',
+        anchors: { armX: 0.43, armY: 0.64, armZ: 0.05, legX: 0.18, legY: 0.17, legZ: 0.08 },
+        slotPos: { ears: [0, 1.04, 0], tail: [0, 0.44, -0.38] },
+        ...c.build(), shadowScale: 0.78, shadowOpacity: 0.36,
+      };
+      break;
+  }
+  ENEMY_STRUCTURES.set(archetype, structure);
+  return structure;
+}
+
+/** Large procedural body pattern, shared per archetype (grayscale-safe). */
+const ENEMY_PATTERN_TEXTURES = new Map<string, THREE.CanvasTexture>();
+function getEnemyPatternTexture(kind: EnemyStructure['pattern']): THREE.CanvasTexture {
+  const cached = ENEMY_PATTERN_TEXTURES.get(kind);
+  if (cached) return cached;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = 'rgba(40,30,60,0.22)';
+  ctx.fillStyle = 'rgba(40,30,60,0.20)';
+  ctx.lineWidth = 13;
+  ctx.lineCap = 'round';
+  if (kind === 'streak') {
+    for (let i = -2; i < 7; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * 52, size + 10);
+      ctx.lineTo(i * 52 + 90, -10);
+      ctx.stroke();
+    }
+  } else if (kind === 'swirl') {
+    for (const [cx, cy] of [[64, 64], [192, 150], [70, 205], [205, 40]] as const) {
+      for (let r = 12; r <= 44; r += 16) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, r * 0.12, r * 0.12 + Math.PI * 1.45);
+        ctx.stroke();
+      }
+    }
+  } else if (kind === 'bark') {
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      for (let y = 0; y <= size; y += 16) {
+        const x = 24 + i * 44 + Math.sin(y * 0.05 + i * 2.1) * 9;
+        if (y === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    for (const [cx, cy] of [[58, 80], [168, 170], [220, 60]] as const) {
+      ctx.beginPath(); ctx.ellipse(cx, cy, 17, 24, 0.3, 0, Math.PI * 2); ctx.fill();
+    }
+  } else {
+    // stars / ermine: big four-point stars and dots, readable in grayscale.
+    const star = (cx: number, cy: number, r: number): void => {
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+        const rad = i % 2 === 0 ? r : r * 0.36;
+        const x = cx + Math.cos(a) * rad;
+        const y = cy + Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
+    star(58, 62, 30); star(188, 128, 36); star(76, 202, 26); star(216, 222, 24);
+    for (const [cx, cy] of [[140, 44], [36, 140], [150, 196]] as const) {
+      ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.fill();
+    }
+    if (kind === 'stars') {
+      ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.arc(196, 52, 26, 0.7, 5.4); ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  ENEMY_PATTERN_TEXTURES.set(kind, tex);
+  return tex;
 }
 
 export function buildPlushShadowlingRig(
@@ -2125,211 +2741,159 @@ export function buildPlushShadowlingRig(
 ): ModularPlushRig {
   const isBoss = archetype === EnemyArchetype.BOSS;
   const isElite = archetype === EnemyArchetype.ELITE;
-  const isTank = archetype === EnemyArchetype.TANK;
-  const isRanged = archetype === EnemyArchetype.RANGED;
+  const structure = getEnemyStructure(archetype);
 
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  const bodyHex = isBoss
-    ? '#422066'
-    : isElite
-      ? '#5b2478'
-      : isTank
-        ? '#3f5a6e'
-        : isRanged
-          ? '#7553b8'
-          : isBossScaled
-            ? '#6d35ad'
-            : '#965de8';
+  // Fresh materials per rig (hurt flash), shared merged geometries.
+  const materials = new Map<EnemyRole, THREE.MeshStandardMaterial>();
+  const materialFor = (role: EnemyRole): THREE.MeshStandardMaterial => {
+    let mat = materials.get(role);
+    if (mat) return mat;
+    const hex = structure.palette[role];
+    if (role === 'gold') {
+      mat = new THREE.MeshStandardMaterial({
+        color: hex, roughness: 0.26, metalness: 0.82,
+        emissive: 0x6b4505, emissiveIntensity: 0.24,
+      });
+    } else if (role === 'glow' || role === 'gem') {
+      mat = new THREE.MeshStandardMaterial({
+        color: hex, roughness: 0.2,
+        emissive: new THREE.Color(hex), emissiveIntensity: role === 'gem' ? 0.75 : 0.55,
+      });
+    } else if (role === 'ghost') {
+      mat = new THREE.MeshStandardMaterial({
+        color: hex, roughness: 0.4, transparent: true, opacity: 0.55,
+        emissive: new THREE.Color(hex), emissiveIntensity: 0.35, depthWrite: false,
+      });
+    } else {
+      mat = makePlushMaterial(hex, plushTextures);
+      if (role === 'body') {
+        mat.map = getEnemyPatternTexture(structure.pattern);
+        mat.needsUpdate = true;
+        if (archetype === EnemyArchetype.RANGED) mat.transparent = true;
+      }
+    }
+    materials.set(role, mat);
+    return mat;
+  };
 
-  const bodyMat = makePlushMaterial(bodyHex, plushTextures);
-  bodyMat.userData = { shared: false };
-  const blobMesh = new THREE.Mesh(getSharedEnemyBlobGeo(), bodyMat);
-  blobMesh.userData.ownedGeo = false; // shared across enemies for mobile perf
-  blobMesh.userData.ownedMat = true;
-  if (isTank) {
-    blobMesh.scale.set(1.22, 0.96, 1.12);
-    blobMesh.position.y = 0.56;
-  } else if (isRanged) {
-    blobMesh.scale.set(0.92, 1.06, 0.92);
-    blobMesh.position.y = 0.62;
-  } else if (isBoss) {
-    blobMesh.scale.set(1.18, 1.08, 1.1);
-    blobMesh.position.y = 0.66;
-  } else {
-    blobMesh.scale.set(1.08, 0.88, 1.0);
-    blobMesh.position.y = 0.52;
-  }
-  blobMesh.castShadow = true;
-  blobMesh.receiveShadow = true;
-  bodyGroup.add(blobMesh);
+  const slotGroups = {} as Record<EnemySlot, THREE.Group>;
+  (Object.keys({
+    torso: 1, eyes: 1, mouth: 1, armL: 1, armR: 1, legL: 1, legR: 1,
+    ears: 1, headwear: 1, accessory: 1, back: 1, tail: 1,
+  }) as EnemySlot[]).forEach((slot) => {
+    const group = new THREE.Group();
+    const pos = structure.slotPos[slot];
+    if (pos) group.position.set(pos[0], pos[1], pos[2]);
+    slotGroups[slot] = group;
+    bodyGroup.add(group);
+  });
+  const anchors = structure.anchors;
+  slotGroups.armL.position.set(-anchors.armX, anchors.armY, anchors.armZ);
+  slotGroups.armR.position.set(anchors.armX, anchors.armY, anchors.armZ);
+  slotGroups.legL.position.set(-anchors.legX, anchors.legY, anchors.legZ);
+  slotGroups.legR.position.set(anchors.legX, anchors.legY, anchors.legZ);
 
-  const eyesSlot = new THREE.Group();
-  eyesSlot.position.set(0, isBoss ? 0.72 : isRanged ? 0.68 : 0.58, isTank ? 0.66 : isBoss ? 0.64 : 0.58);
-  buildEyesForExpression(eyesSlot, isBoss || isElite ? '#ffdf6b' : '#1e132b', isBoss || isElite ? 'angry' : 'happy');
-  bodyGroup.add(eyesSlot);
+  const addMeshes = (
+    parent: THREE.Group,
+    meshes: Array<[EnemyRole, THREE.BufferGeometry]>,
+  ): void => {
+    meshes.forEach(([role, geo]) => {
+      const mesh = new THREE.Mesh(geo, materialFor(role));
+      mesh.userData.ownedGeo = false; // cached/shared per archetype
+      mesh.userData.ownedMat = true;
+      mesh.castShadow = role !== 'ghost';
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+    });
+  };
+  (Object.entries(structure.slots) as Array<[EnemySlot, Array<[EnemyRole, THREE.BufferGeometry]>]>)
+    .forEach(([slot, meshes]) => addMeshes(slotGroups[slot], meshes));
 
-  const mouthSlot = new THREE.Group();
-  mouthSlot.position.set(0, isBoss ? 0.56 : isRanged ? 0.56 : 0.48, isTank ? 0.68 : isBoss ? 0.66 : 0.6);
-  addSmileMouth(mouthSlot, isBoss || isElite ? 'angry' : 'happy', isBoss ? 0xffc84a : 0x1e132b);
-  bodyGroup.add(mouthSlot);
+  const enemyParts: Record<string, THREE.Object3D> = {};
+  Object.entries(structure.parts).forEach(([name, part]) => {
+    const group = new THREE.Group();
+    group.position.set(part.pos[0], part.pos[1], part.pos[2]);
+    group.userData.basePos = group.position.clone();
+    group.userData.baseRotZ = name === 'crown' && isBoss ? 0.10 : 0;
+    group.rotation.z = group.userData.baseRotZ as number;
+    addMeshes(group, part.meshes);
+    slotGroups[part.parent].add(group);
+    enemyParts[name] = group;
+  });
 
+  // Soft blush cheeks keep them plush-cute even while menacing.
   const cheekMat = new THREE.MeshBasicMaterial({
-    map: plushTextures.cheekBlush,
-    transparent: true,
-    opacity: 0.62,
-    depthWrite: false,
+    map: plushTextures.cheekBlush, transparent: true, opacity: 0.5, depthWrite: false,
   });
-  [-0.29, 0.29].forEach((cx) => {
-    const c = markOwned(new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.12), cheekMat.clone()));
-    c.position.set(cx, isBoss ? 0.62 : isRanged ? 0.59 : 0.51, isTank ? 0.65 : isBoss ? 0.63 : 0.58);
-    c.rotation.y = cx < 0 ? -0.3 : 0.3;
-    bodyGroup.add(c);
+  const cheekY = archetype === EnemyArchetype.ELITE ? 1.22
+    : archetype === EnemyArchetype.BOSS ? 1.0
+    : archetype === EnemyArchetype.TANK ? 0.74
+    : archetype === EnemyArchetype.RANGED ? 0.95 : 0.72;
+  const cheekZ = archetype === EnemyArchetype.TANK ? 0.52
+    : archetype === EnemyArchetype.BOSS ? 0.52
+    : archetype === EnemyArchetype.ELITE ? 0.27 : 0.38;
+  const cheekX = archetype === EnemyArchetype.TANK || archetype === EnemyArchetype.BOSS ? 0.34 : 0.27;
+  [-cheekX, cheekX].forEach((cx) => {
+    const cheek = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.11), cheekMat);
+    cheek.userData.ownedGeo = true;
+    cheek.userData.ownedMat = false;
+    cheek.position.set(cx, cheekY, cheekZ);
+    cheek.rotation.y = cx < 0 ? -0.35 : 0.35;
+    slotGroups.torso.add(cheek);
   });
-  cheekMat.dispose();
 
   const flameParts: THREE.Object3D[] = [];
+  ['tailTip', 'hoodTip'].forEach((name) => {
+    if (enemyParts[name]) flameParts.push(enemyParts[name]);
+  });
+
   let orbitStars: THREE.Group | undefined;
   let auraRing: THREE.Mesh | undefined;
-
-  if (isRanged) {
-    // Cute pastel hood & floating star orb
-    const hoodMat = makePlushMaterial('#4d3580', plushTextures);
-    const hood = markOwned(new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.68, 12), hoodMat));
-    hood.position.set(0, 1.38, -0.05);
-    hood.rotation.x = -0.18;
-    bodyGroup.add(hood);
-
-    const orbMat = new THREE.MeshStandardMaterial({
-      color: 0x8be9ff,
-      emissive: 0x3ec8ff,
-      emissiveIntensity: 0.85,
-      roughness: 0.18,
-    });
-    const orb = markOwned(new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 1), orbMat));
-    orb.position.set(0.66, 0.92, 0.25);
-    bodyGroup.add(orb);
-    flameParts.push(orb);
-  } else if (isTank) {
-    // Soft plush shoulder cushions + leafy sprout on top
-    const padMat = makePlushMaterial('#5da86b', plushTextures);
-    [-0.64, 0.64].forEach((sx) => {
-      const pad = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), padMat.clone()));
-      pad.position.set(sx, 0.68, 0);
-      pad.scale.set(0.85, 0.72, 1.05);
-      bodyGroup.add(pad);
-    });
-    const cap = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), padMat.clone()));
-    cap.scale.set(1.2, 0.42, 1.1);
-    cap.position.set(0, 1.16, 0);
-    bodyGroup.add(cap);
-    padMat.dispose();
-  } else if (isElite) {
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xf5c244,
-      roughness: 0.24,
-      metalness: 0.85,
-      emissive: 0x704a08,
-      emissiveIntensity: 0.22,
-    });
-    const crown = markOwned(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.18, 10), goldMat));
-    crown.position.set(0, 1.14, 0);
-    bodyGroup.add(crown);
-
-    const haloMat = new THREE.MeshBasicMaterial({
-      color: 0xffc857,
-      transparent: true,
-      opacity: 0.55,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    auraRing = markOwned(new THREE.Mesh(new THREE.RingGeometry(0.76, 0.92, 28), haloMat));
-    auraRing.rotation.x = -Math.PI / 2;
-    auraRing.position.y = 0.04;
-    root.add(auraRing);
-  } else if (isBoss) {
-    // Plush Royal Ermine Collar
-    const trimMat = makePlushMaterial('#f8f3eb', plushTextures);
-    const collar = markOwned(new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.13, 12, 24), trimMat));
-    collar.rotation.x = Math.PI / 2;
-    collar.position.set(0, 0.36, 0.02);
-    bodyGroup.add(collar);
-
-    // Royal golden crown with glowing gem
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xffca4a,
-      roughness: 0.22,
-      metalness: 0.88,
-      emissive: 0x6b4505,
-      emissiveIntensity: 0.3,
-    });
-    const baseBand = markOwned(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.22, 16), goldMat));
-    baseBand.position.set(0, 1.38, 0);
-    bodyGroup.add(baseBand);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      const spike = markOwned(new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.32, 8), goldMat.clone()));
-      spike.position.set(Math.cos(a) * 0.33, 1.62, Math.sin(a) * 0.33);
-      bodyGroup.add(spike);
-    }
-    const gemMat = new THREE.MeshStandardMaterial({
-      color: 0xff4c98,
-      emissive: 0xff1e78,
-      emissiveIntensity: 0.95,
-      roughness: 0.14,
-    });
-    const gem = markOwned(new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), gemMat));
-    gem.position.set(0, 1.44, 0.38);
-    bodyGroup.add(gem);
-    flameParts.push(gem);
-
-    // Orbiting dusk star runes
+  if (isBoss) {
     orbitStars = new THREE.Group();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
       const starMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xffc84a : 0xff62b0 });
-      const star = markOwned(new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), starMat));
-      star.position.set(Math.cos(a) * 1.45, 1.05 + (i % 2) * 0.42, Math.sin(a) * 1.45);
+      const star = markOwned(new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), starMat));
+      star.scale.y = 1.5;
+      star.position.set(Math.cos(a) * 1.38, 1.55 + (i % 2) * 0.5, Math.sin(a) * 1.38);
       orbitStars.add(star);
     }
     root.add(orbitStars);
-
-    // Boss phase aura ring
+  }
+  if (isBoss || isElite) {
     const auraMat = new THREE.MeshBasicMaterial({
-      color: 0xff5ec0,
-      transparent: true,
-      opacity: 0.5,
-      side: THREE.DoubleSide,
-      depthWrite: false,
+      color: isBoss ? 0xff5ec0 : 0xffc857,
+      transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false,
     });
-    auraRing = markOwned(new THREE.Mesh(new THREE.RingGeometry(1.15, 1.38, 36), auraMat));
+    auraRing = markOwned(new THREE.Mesh(
+      new THREE.RingGeometry(isBoss ? 1.18 : 0.72, isBoss ? 1.42 : 0.88, 36), auraMat,
+    ));
     auraRing.rotation.x = -Math.PI / 2;
     auraRing.position.y = 0.04;
     root.add(auraRing);
   }
 
-  const rigScale = isBoss ? 1.82 : isElite ? 1.24 : isTank ? 1.18 : 1.0;
-
+  const rigScale = isBoss ? 1.82 : isElite ? 1.24
+    : archetype === EnemyArchetype.TANK ? 1.18
+    : isBossScaled ? 1.38 : 1.1;
   const shadowMat = new THREE.MeshBasicMaterial({
-    map: shadowTexture,
-    transparent: true,
-    opacity: isBoss ? 0.5 : 0.38,
-    depthWrite: false,
+    map: shadowTexture, transparent: true,
+    opacity: structure.shadowOpacity, depthWrite: false,
   });
   const contactShadow = new THREE.Mesh(new THREE.CircleGeometry(0.76, 24), shadowMat);
   contactShadow.rotation.x = -Math.PI / 2;
   contactShadow.position.y = 0.02;
-  contactShadow.scale.setScalar(rigScale);
+  contactShadow.scale.setScalar(rigScale * structure.shadowScale);
   root.add(contactShadow);
 
   const ringMat = new THREE.MeshBasicMaterial({
     color: isBoss ? 0xff4c98 : isElite ? 0xffc857 : 0xc07dff,
-    transparent: true,
-    opacity: 0,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+    transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false,
   });
   const telegraphRing = new THREE.Mesh(new THREE.RingGeometry(0.72, 1.0, 32), ringMat);
   telegraphRing.rotation.x = -Math.PI / 2;
@@ -2337,40 +2901,40 @@ export function buildPlushShadowlingRig(
   telegraphRing.visible = false;
   root.add(telegraphRing);
 
-  const emptyGroup = () => new THREE.Group();
-  const flashMaterials: THREE.MeshStandardMaterial[] = [bodyMat];
-  const baseEmissiveColors = [bodyMat.emissive.clone()];
-  const baseEmissiveIntensities = [bodyMat.emissiveIntensity];
-
+  const bodyMat = materialFor('body');
   return {
     root,
     bodyGroup,
-    bodySlot: bodyGroup,
-    faceSlot: emptyGroup(),
-    eyesSlot,
-    mouthSlot,
-    cheeksSlot: emptyGroup(),
-    leftArmSlot: emptyGroup(),
-    rightArmSlot: emptyGroup(),
-    leftLegSlot: emptyGroup(),
-    rightLegSlot: emptyGroup(),
-    earsSlot: emptyGroup(),
-    headwearSlot: emptyGroup(),
-    costumeSlot: emptyGroup(),
-    accessorySlot: emptyGroup(),
-    backSlot: emptyGroup(),
-    effectsSlot: emptyGroup(),
+    bodySlot: slotGroups.torso,
+    faceSlot: slotGroups.torso,
+    eyesSlot: slotGroups.eyes,
+    mouthSlot: slotGroups.mouth,
+    cheeksSlot: slotGroups.torso,
+    leftArmSlot: slotGroups.armL,
+    rightArmSlot: slotGroups.armR,
+    leftLegSlot: slotGroups.legL,
+    rightLegSlot: slotGroups.legR,
+    earsSlot: slotGroups.ears,
+    headwearSlot: slotGroups.headwear,
+    costumeSlot: slotGroups.torso,
+    accessorySlot: slotGroups.accessory,
+    backSlot: slotGroups.back,
+    effectsSlot: slotGroups.accessory,
     contactShadow,
     telegraphRing,
     auraRing,
     orbitStars,
-    flashMaterials,
-    baseEmissiveColors,
-    baseEmissiveIntensities,
+    flashMaterials: [bodyMat],
+    baseEmissiveColors: [bodyMat.emissive.clone()],
+    baseEmissiveIntensities: [bodyMat.emissiveIntensity],
     flameParts,
+    tailGroup: slotGroups.tail,
     animState: makeDefaultAnimState(),
+    enemyArchetype: archetype,
+    enemyParts,
+    slotAnchors: anchors,
     motionGeom: computeMotionGeom(bodyGroup),
-    currentExpression: isBoss || isElite ? 'angry' : 'happy',
+    currentExpression: 'angry',
     triggerSwapPop: () => {},
     applyCustomization: () => {},
     dispose: () => {
@@ -2378,12 +2942,10 @@ export function buildPlushShadowlingRig(
         if ((obj as THREE.Mesh).isMesh) {
           const m = obj as THREE.Mesh;
           if (m.userData.ownedGeo) m.geometry.dispose();
-          if (m.userData.ownedMat) {
-            const arr = Array.isArray(m.material) ? m.material : [m.material];
-            arr.forEach((mat) => mat.dispose());
-          }
         }
       });
+      materials.forEach((mat) => mat.dispose());
+      cheekMat.dispose();
       if (orbitStars) clearGroupAndDispose(orbitStars);
       if (auraRing) {
         auraRing.geometry.dispose();
@@ -2674,6 +3236,251 @@ const BURN_COLOR = new THREE.Color(0xff6b21);
 const SLOW_COLOR = new THREE.Color(0x66ccff);
 const CAST_GLOW_COLOR = new THREE.Color(0xff8424);
 
+/* ------------------------------------------------------------------ */
+/* Enemy poses: one rhythm per archetype, visual only.                 */
+/* Priority stays death > hurt > attack/windup > special > move/idle.  */
+/* ------------------------------------------------------------------ */
+
+function enemyStrikeAmount(unit: UnitSnapshot): number {
+  if (unit.state === UnitState.ATTACKING) return 1;
+  if (unit.state === UnitState.RECOVERY) {
+    return Math.min(1, Math.max(0, unit.stateTimer / 0.3));
+  }
+  return 0;
+}
+
+function sampleEnemyPose(
+  archetype: EnemyArchetype,
+  unit: UnitSnapshot,
+  time: number,
+): MotionPose {
+  const phase = (hashUnitId(unit.id) / 1000) * Math.PI * 2;
+  const t = time + phase;
+  const p = clamp01(unit.windupProgress);
+  const wind = p * p * (3 - 2 * p);
+  const s = enemyStrikeAmount(unit);
+  const pose = neutralPose();
+
+  if (unit.state === UnitState.HURT) {
+    switch (archetype) {
+      case EnemyArchetype.RANGED:
+        return { ...pose, lift: 0.09, pitch: -0.18, tilt: -0.16, scaleX: 0.84, scaleY: 0.88, scaleZ: 0.84, lArmZ: -0.7, rArmZ: 0.7, earTilt: 0.3 };
+      case EnemyArchetype.TANK:
+        return { ...pose, pitch: -0.05, tilt: 0.05, scaleX: 1.07, scaleY: 0.93, scaleZ: 1.07, earTilt: 0.18 };
+      case EnemyArchetype.ELITE:
+        return { ...pose, pitch: 0.24, tilt: 0.1, scaleX: 0.96, scaleY: 0.97, scaleZ: 0.96, lArmZ: -0.8, rArmZ: 0.8, earTilt: 0.22 };
+      case EnemyArchetype.BOSS:
+        return { ...pose, pitch: -0.09, tilt: 0.06, scaleX: 1.08, scaleY: 0.92, scaleZ: 1.08, lArmZ: -0.45, rArmZ: 0.45, mouthOpen: 0.4 };
+      default:
+        return { ...pose, pitch: -0.22, tilt: 0.2, scaleX: 1.26, scaleY: 0.72, scaleZ: 1.26, lArmZ: -1.0, rArmZ: 1.0, earTilt: 0.35, tailWag: 0.5 };
+    }
+  }
+
+  if (unit.state === UnitState.WINDUP) {
+    const tremble = Math.sin(time * 42 + phase) * 0.012 * wind;
+    switch (archetype) {
+      case EnemyArchetype.RANGED: // stretch tall, orb rises and swells
+        return { ...pose, lift: 0.17 * wind, pitch: -0.16 * wind, side: tremble, scaleX: 1 - 0.13 * wind, scaleY: 1 + 0.19 * wind, scaleZ: 1 - 0.13 * wind, lArmX: -1.7 * wind, rArmX: -1.7 * wind, lArmZ: -0.35 * wind, rArmZ: 0.35 * wind, earTilt: -0.28 * wind, tailWag: Math.sin(t * 9) * 0.2 * wind };
+      case EnemyArchetype.TANK: // press wide, shield arms crossed, thorns up
+        return { ...pose, pitch: 0.13 * wind, side: tremble, scaleX: 1 + 0.23 * wind, scaleY: 1 - 0.19 * wind, scaleZ: 1 + 0.14 * wind, lArmX: -1.15 * wind, rArmX: -1.15 * wind, lArmZ: 0.42 * wind, rArmZ: -0.42 * wind, earTilt: -0.22 * wind };
+      case EnemyArchetype.ELITE: // collar flares, rapier raised, cape umbrella
+        return { ...pose, lift: 0.11 * wind, pitch: -0.13 * wind, scaleX: 1 + 0.05 * wind, scaleY: 1 + 0.07 * wind, scaleZ: 1 + 0.05 * wind, rArmX: -2.45 * wind, rArmLift: 0.26 * wind, lArmZ: -1.05 * wind, lArmLift: 0.14 * wind, earTilt: -0.14 * wind, accessoryFlare: 0.08 * wind };
+      case EnemyArchetype.BOSS: // mace overhead two-handed, beard/collar swell
+        return { ...pose, pitch: -0.24 * wind, side: tremble * 1.6, scaleX: 1 + 0.09 * wind, scaleY: 1 + 0.08 * wind, scaleZ: 1 + 0.09 * wind, rArmX: -2.6 * wind, rArmLift: 0.3 * wind, lArmX: -2.15 * wind, lArmLift: 0.22 * wind, mouthOpen: wind, accessoryFlare: 0.07 * wind };
+      default: // crouch low, claws pulled back, tail arrow up
+        return { ...pose, lift: -0.03 * wind, pitch: 0.30 * wind, side: tremble, scaleX: 1 + 0.15 * wind, scaleY: 1 - 0.23 * wind, scaleZ: 1 + 0.17 * wind, lArmX: 0.95 * wind, rArmX: 0.95 * wind, lArmZ: -0.55 * wind, rArmZ: 0.55 * wind, earTilt: -0.32 * wind, tailWag: Math.sin(t * 11) * 0.16 * wind };
+    }
+  }
+
+  if (unit.state === UnitState.ATTACKING || unit.state === UnitState.RECOVERY) {
+    switch (archetype) {
+      case EnemyArchetype.RANGED: // throw the orb, recoil backward
+        return { ...pose, lift: 0.07 * s, pitch: 0.28 * s, fwd: -0.13 * s, scaleX: 1 - 0.06 * s, scaleY: 1 + 0.08 * s, scaleZ: 1 - 0.06 * s, lArmX: -1.95 * s, rArmX: -1.95 * s, earTilt: 0.24 * s, tailWag: 0.4 * s };
+      case EnemyArchetype.TANK: // two-arm ground slam, leaves flop
+        return { ...pose, lift: -0.035 * s, pitch: 0.44 * s, fwd: 0.08 * s, scaleX: 1 + 0.19 * s, scaleY: 1 - 0.19 * s, scaleZ: 1 + 0.15 * s, lArmX: -0.45 * s, rArmX: -0.45 * s, lArmZ: -0.3 * s, rArmZ: 0.3 * s, earTilt: 0.38 * s };
+      case EnemyArchetype.ELITE: // rapier thrust in a straight line
+        return { ...pose, lift: 0.05 * s, pitch: 0.32 * s, fwd: 0.27 * s, scaleX: 0.94 + 0.06 * (1 - s), scaleY: 1 + 0.04 * s, scaleZ: 1 + 0.12 * s, rArmX: -1.58 * s, lArmX: 0.75 * s, lArmZ: -0.5 * s, earTilt: 0.12 * s };
+      case EnemyArchetype.BOSS: // mace slam, whole body behind it
+        return { ...pose, pitch: 0.40 * s, fwd: 0.10 * s, side: Math.sin(time * 46) * 0.014 * s, scaleX: 1 + 0.13 * s, scaleY: 1 - 0.13 * s, scaleZ: 1 + 0.11 * s, rArmX: -0.72 * s, lArmX: -0.52 * s, mouthOpen: 0.65 * s, earTilt: 0.15 * s };
+      default: // pounce with a crossed claw sweep
+        return { ...pose, lift: 0.11 * s, pitch: 0.47 * s, fwd: 0.23 * s, scaleX: 0.9 + 0.1 * (1 - s), scaleY: 1 + 0.09 * s, scaleZ: 1 + 0.13 * s, lArmX: -1.85 * s, rArmX: -1.85 * s, lArmZ: 0.72 * s, rArmZ: -0.72 * s, earTilt: -0.2 * s, tailWag: -0.35 * s };
+    }
+  }
+
+  if (unit.state === UnitState.MOVING) {
+    const freq = archetype === EnemyArchetype.MELEE ? 7.2
+      : archetype === EnemyArchetype.TANK ? 4.4
+      : archetype === EnemyArchetype.BOSS ? 3.7 : 3.3;
+    const stride = unit.walkDistance * freq + phase;
+    const swing = Math.sin(stride);
+    switch (archetype) {
+      case EnemyArchetype.RANGED: // glides tilted, fins flap, tail streams
+        return { ...pose, lift: 0.11 + Math.sin(t * 3.1) * 0.045, pitch: 0.31, tilt: Math.sin(t * 2.3) * 0.08, scaleY: 1 + Math.sin(t * 3.1) * 0.03, lArmX: 0.55, rArmX: 0.55, lArmZ: -0.4 + Math.sin(t * 6) * 0.18, rArmZ: 0.4 - Math.sin(t * 6) * 0.18, earTilt: Math.sin(t * 6) * 0.16, tailWag: Math.sin(t * 5.2) * 0.42 };
+      case EnemyArchetype.TANK: // heavy waddle, stubby stomps
+        return { ...pose, lift: Math.abs(Math.sin(stride)) * 0.05, pitch: 0.09, tilt: swing * 0.14, scaleY: 1 - Math.abs(Math.sin(stride)) * 0.04, lLegX: swing * 0.5, rLegX: -swing * 0.5, lArmX: -swing * 0.28, rArmX: swing * 0.28, earTilt: Math.sin(stride * 2) * 0.12, tailWag: swing * 0.18 };
+      case EnemyArchetype.ELITE: // smooth glide, cape flowing, tiny steps
+        return { ...pose, lift: 0.075 + Math.sin(t * 2.4) * 0.018, pitch: 0.11, tilt: swing * 0.035, lLegX: swing * 0.28, rLegX: -swing * 0.28, lArmX: 0.42, rArmX: 0.42, lArmZ: -0.22, rArmZ: 0.22, earTilt: -0.06, tailWag: Math.sin(t * 2.6) * 0.14 };
+      case EnemyArchetype.BOSS: // ponderous steps with a visual thud
+        return { ...pose, lift: Math.abs(Math.sin(stride)) * 0.045, pitch: 0.07, tilt: swing * 0.075, side: Math.sin(stride * 2) * 0.013, scaleY: 1 - Math.abs(Math.sin(stride)) * 0.035, lLegX: swing * 0.55, rLegX: -swing * 0.55, lArmX: -swing * 0.38, rArmX: swing * 0.38, tailWag: swing * 0.22 };
+      default: // zigzag hops, claws pumping
+        return { ...pose, lift: Math.abs(Math.sin(stride)) * 0.15, pitch: 0.24, tilt: swing * 0.07, side: Math.sin(stride * 0.5) * 0.075, scaleY: 1 - Math.abs(Math.cos(stride)) * 0.07, lLegX: swing * 0.75, rLegX: -swing * 0.75, lArmX: -0.5 - swing * 0.55, rArmX: -0.5 + swing * 0.55, earTilt: -0.22, tailWag: Math.sin(t * 8) * 0.3 };
+    }
+  }
+
+  // IDLE: each enemy breathes at its own tempo (hash-offset per unit).
+  switch (archetype) {
+    case EnemyArchetype.RANGED:
+      return { ...pose, lift: 0.075 + Math.sin(t * 2.2) * 0.05, tilt: Math.sin(t * 1.6) * 0.07, scaleY: 1 + Math.sin(t * 2.2) * 0.035, scaleX: 1 - Math.sin(t * 2.2) * 0.02, lArmZ: -0.25 + Math.sin(t * 3) * 0.12, rArmZ: 0.25 - Math.sin(t * 3) * 0.12, earTilt: Math.sin(t * 4.2) * 0.13, tailWag: Math.sin(t * 3.4) * 0.34 };
+    case EnemyArchetype.TANK: {
+      const breath = Math.sin(t * 1.45);
+      return { ...pose, tilt: Math.sin(t * 0.9) * 0.025, scaleX: 1 + breath * 0.03, scaleY: 1 - breath * 0.025, scaleZ: 1 + breath * 0.03, lArmZ: -0.08 + breath * 0.05, rArmZ: 0.08 - breath * 0.05, earTilt: Math.sin(t * 1.9) * 0.11, tailWag: Math.sin(t * 1.7) * 0.16 };
+    }
+    case EnemyArchetype.ELITE:
+      return { ...pose, lift: 0.045 + Math.sin(t * 1.7) * 0.016, pitch: -0.045, tilt: Math.sin(t * 1.1) * 0.02, lArmZ: -0.18 + Math.sin(t * 1.7) * 0.05, rArmZ: 0.18 - Math.sin(t * 1.7) * 0.05, earTilt: Math.sin(t * 2.1) * 0.05, tailWag: Math.sin(t * 1.3) * 0.1 };
+    case EnemyArchetype.BOSS: {
+      const breath = Math.sin(t * 1.55);
+      return { ...pose, pitch: -0.03, scaleX: 1 + breath * 0.032, scaleY: 1 - breath * 0.026, scaleZ: 1 + breath * 0.032, lArmZ: -0.12 + breath * 0.07, rArmZ: 0.12 - breath * 0.07, tailWag: Math.sin(t * 1.9) * 0.2, mouthOpen: Math.max(0, breath) * 0.12 };
+    }
+    default: {
+      const twitch = Math.pow(Math.max(0, Math.sin(t * 3.1)), 8);
+      return { ...pose, lift: Math.abs(Math.sin(t * 2.6)) * 0.035, pitch: 0.07, tilt: Math.sin(t * 1.8) * 0.045, scaleY: 1 + Math.sin(t * 3.4) * 0.025, lArmX: -0.25 + Math.sin(t * 3.4) * 0.14, rArmX: -0.25 - Math.sin(t * 3.4) * 0.14, earTilt: -0.3 * twitch, tailWag: Math.sin(t * 7.2) * 0.38 };
+    }
+  }
+}
+
+function sampleEnemySpawnPose(archetype: EnemyArchetype, t: number): MotionPose {
+  const arc = Math.sin(t * Math.PI);
+  switch (archetype) {
+    case EnemyArchetype.RANGED: // mist condenses into the wisp
+      return { ...neutralPose(), lift: 0.32 * (1 - t), scaleX: 0.3 + 0.7 * t, scaleY: 0.3 + 0.7 * t + arc * 0.18, scaleZ: 0.3 + 0.7 * t, tailWag: arc * 0.5 };
+    case EnemyArchetype.TANK: // sprouts up from the ground
+      return { ...neutralPose(), scaleX: 0.68 + 0.32 * t, scaleY: 0.14 + 0.86 * t, scaleZ: 0.68 + 0.32 * t, earTilt: 0.45 * (1 - t), pitch: 0.14 * (1 - t) };
+    case EnemyArchetype.ELITE: // curtain bow, unfolding upright
+      return { ...neutralPose(), lift: 0.13 * arc, pitch: 0.88 * (1 - t), scaleX: 0.42 + 0.58 * t, scaleY: 0.75 + 0.25 * t, scaleZ: 0.6 + 0.4 * t, lArmZ: -0.9 * (1 - t), rArmZ: 0.9 * (1 - t) };
+    case EnemyArchetype.BOSS: // rises with a roar
+      return { ...neutralPose(), pitch: -0.26 * arc, scaleX: 0.52 + 0.48 * t + arc * 0.1, scaleY: 0.52 + 0.48 * t + arc * 0.12, scaleZ: 0.52 + 0.48 * t + arc * 0.1, lArmZ: -1.3 * arc, rArmZ: 1.9 * arc, rArmLift: 0.3 * arc, mouthOpen: arc };
+    default: // leaps out of its own shadow puddle
+      return { ...neutralPose(), lift: 0.38 * arc, pitch: -0.32 * (1 - t), scaleX: 1.32 - 0.32 * t, scaleY: 0.22 + 0.78 * t + arc * 0.16, scaleZ: 1.32 - 0.32 * t, lArmZ: -0.8 * arc, rArmZ: 0.8 * arc, earTilt: -0.3 * arc };
+  }
+}
+
+function sampleEnemyDeathPose(archetype: EnemyArchetype, t: number): MotionPose {
+  switch (archetype) {
+    case EnemyArchetype.RANGED: // dissolves upward into mist
+      return { ...neutralPose(), lift: 0.48 * t, pitch: -0.22 * t, tilt: 0.3 * t, scaleX: 1 - 0.78 * t, scaleY: 1 - 0.62 * t, scaleZ: 1 - 0.78 * t, lArmZ: -0.9 * t, rArmZ: 0.9 * t, tailWag: 0.6 * t };
+    case EnemyArchetype.TANK: // slumps into a stump, leaves droop
+      return { ...neutralPose(), pitch: 0.2 * t, scaleX: 1 + 0.2 * t, scaleY: 1 - 0.45 * t, scaleZ: 1 + 0.16 * t, earTilt: 0.55 * t, lArmX: 0.3 * t, rArmX: 0.3 * t };
+    case EnemyArchetype.ELITE: // cape curtain collapses in a bow
+      return { ...neutralPose(), lift: 0.06 * Math.sin(t * Math.PI), pitch: 0.98 * t, scaleX: 1 - 0.28 * t, scaleY: 1 - 0.38 * t, scaleZ: 1 - 0.2 * t, lArmZ: -0.7 * t, rArmZ: 0.7 * t, earTilt: 0.3 * t };
+    case EnemyArchetype.BOSS: // kneels, crown falls (part animation)
+      return { ...neutralPose(), pitch: 0.44 * t, tilt: 0.1 * t, scaleX: 1 + 0.11 * t, scaleY: 1 - 0.24 * t, scaleZ: 1 + 0.09 * t, lArmX: -0.55 * t, rArmX: -0.55 * t, mouthOpen: 0.55 * t };
+    default: // melts sideways into a shadow puddle
+      return { ...neutralPose(), pitch: 0.16 * t, tilt: 0.34 * t, scaleX: 1 + 0.58 * t, scaleY: Math.max(0.07, 1 - 0.93 * t), scaleZ: 1 + 0.58 * t, lArmZ: -1.1 * t, rArmZ: 1.1 * t, earTilt: 0.4 * t, tailWag: 0.5 * t };
+  }
+}
+
+/** Orb / halo / crown / collar / cape / beard part animation. */
+function animateEnemyParts(
+  rig: ModularPlushRig,
+  unit: UnitSnapshot,
+  time: number,
+  special: SpecialFrame | null,
+  deathT: number,
+  spawnT: number,
+): void {
+  const parts = rig.enemyParts;
+  if (!parts) return;
+  const arch = rig.enemyArchetype;
+  const wind = unit.state === UnitState.WINDUP ? clamp01(unit.windupProgress) : 0;
+  const strike = enemyStrikeAmount(unit);
+  const hurt = unit.state === UnitState.HURT;
+  const roaring = special?.kind === 'roar' && !special.cancelFrom
+    ? Math.sin(clamp01(special.progress) * Math.PI) : 0;
+  const spinning = special?.kind === 'spin' && !special.cancelFrom
+    ? Math.sin(clamp01(special.progress) * Math.PI) : 0;
+
+  const orb = parts.orb;
+  if (orb) {
+    const base = orb.userData.basePos as THREE.Vector3;
+    let scale = 1 + Math.sin(time * 3.2) * 0.07;
+    let dy = Math.sin(time * 2.4) * 0.025;
+    let dz = 0;
+    if (wind > 0) { scale = 1 + 0.62 * wind; dy += 0.17 * wind; }
+    if (strike > 0) { scale = 1 - 0.48 * strike; dz = 0.3 * strike; dy += 0.05 * strike; }
+    if (hurt) scale = 0.78 + Math.sin(time * 44) * 0.16;
+    if (spinning > 0) { scale = 1 + 0.45 * spinning; dz = 0.12 * spinning; }
+    if (deathT > 0) scale = Math.max(0.01, 1 - deathT);
+    if (spawnT < 1) scale *= 0.3 + 0.7 * spawnT;
+    orb.scale.setScalar(Math.max(0.01, scale));
+    orb.position.set(base.x, base.y + dy, base.z + dz);
+    orb.rotation.y = time * (1.4 + wind * 5);
+  }
+
+  const halo = parts.halo;
+  if (halo) {
+    halo.rotation.y = time * 1.7 + wind * 5.5 + spinning * 2.5;
+    halo.rotation.z = hurt ? 0.38 : deathT * 0.85;
+    const hs = 1 + wind * 0.16 - deathT * 0.35;
+    halo.scale.setScalar(Math.max(0.05, hs));
+  }
+
+  const crown = parts.crown;
+  if (crown) {
+    const base = crown.userData.basePos as THREE.Vector3;
+    const baseRz = crown.userData.baseRotZ as number;
+    crown.position.set(
+      base.x + deathT * 0.22,
+      base.y - deathT * deathT * 0.62 + wind * 0.03,
+      base.z + deathT * 0.18,
+    );
+    crown.rotation.z = baseRz + (hurt ? 0.32 : 0) + deathT * 1.2;
+    crown.rotation.x = deathT * 0.55;
+    crown.scale.setScalar(1 + wind * 0.07 + roaring * 0.08);
+  }
+
+  const collar = parts.collar;
+  if (collar) {
+    const flare = arch === EnemyArchetype.ELITE
+      ? 1 + wind * 0.27 + spinning * 0.2 - (hurt ? 0.16 : 0) - deathT * 0.3
+      : 1 + wind * 0.1 + roaring * 0.14 - (hurt ? 0.07 : 0);
+    collar.scale.set(flare, 1 + (flare - 1) * 0.6, flare);
+  }
+
+  const cape = parts.cape;
+  if (cape) {
+    cape.rotation.x = -0.08 - wind * 0.55 - spinning * 0.7
+      - (unit.state === UnitState.MOVING ? 0.3 : 0) + deathT * 0.5;
+    const spread = 1 + wind * 0.38 + spinning * 0.3 - deathT * 0.45;
+    cape.scale.set(Math.max(0.2, spread), 1 - deathT * 0.3, 1);
+  }
+
+  const beard = parts.beard;
+  if (beard) {
+    const swell = 1 + wind * 0.28 + roaring * 0.34;
+    beard.scale.set(swell, 1 + wind * 0.2 + roaring * 0.26, swell);
+  }
+
+  const weapon = parts.weapon;
+  if (weapon) {
+    weapon.rotation.x = -wind * 0.35 + strike * 0.2;
+    weapon.rotation.z = spinning * 0.4;
+  }
+
+  if (rig.orbitStars) {
+    const os = 1 + wind * 0.12 + roaring * 0.18 - deathT * 0.55;
+    rig.orbitStars.scale.setScalar(Math.max(0.05, os));
+  }
+
+  // Gloom Wisp body goes translucent when hurt / spawning / dying.
+  if (arch === EnemyArchetype.RANGED && rig.flashMaterials[0]) {
+    rig.flashMaterials[0].opacity = deathT > 0
+      ? Math.max(0.05, 1 - deathT * 0.9)
+      : hurt ? 0.68
+      : spawnT < 1 ? 0.35 + 0.65 * spawnT
+      : 1;
+  }
+}
+
 export function updatePlushCombatRig(
   rig: ModularPlushRig,
   unit: UnitSnapshot,
@@ -2691,8 +3498,10 @@ export function updatePlushCombatRig(
       : unit.archetype === EnemyArchetype.TANK
         ? 1.18
         : unit.isBossScaled
-          ? 1.28
-          : 1.0;
+          ? 1.38
+          : rig.enemyArchetype
+            ? 1.1
+            : 1.0;
   const yaw = unit.rotationY;
 
   if (unit.state === UnitState.DEAD) {
@@ -2703,28 +3512,46 @@ export function updatePlushCombatRig(
 
   if (unit.state === UnitState.SPAWNING) {
     const t = Math.min(1, 1 - unit.stateTimer / (unit.isBoss ? 0.8 : 0.4));
-    const pop = 0.2 + t * 0.8 + Math.sin(t * Math.PI) * 0.18;
-    applyBodyPose(rig, yaw, { ...neutralPose(), scaleX: pop, scaleY: pop, scaleZ: pop }, baseScale, dt);
-    rig.contactShadow.scale.setScalar(baseScale * t);
+    if (rig.enemyArchetype) {
+      applyBodyPose(rig, yaw, sampleEnemySpawnPose(rig.enemyArchetype, t), baseScale, dt);
+      animateEnemyParts(rig, unit, time, null, 0, t);
+    } else {
+      const pop = 0.2 + t * 0.8 + Math.sin(t * Math.PI) * 0.18;
+      applyBodyPose(rig, yaw, { ...neutralPose(), scaleX: pop, scaleY: pop, scaleZ: pop }, baseScale, dt);
+    }
+    rig.contactShadow.scale.setScalar(baseScale * t * (rig.enemyArchetype ? 0.85 : 1));
     return;
   }
   if (unit.state === UnitState.DYING) {
     // Death outranks every special; the fall starts from a clean pose.
     const t = Math.min(1, unit.deathTimer / Math.max(0.05, deathDuration));
-    const shrink = Math.max(0.01, 1 - t * 0.85);
-    applyBodyPose(rig, yaw, {
-      ...neutralPose(),
-      pitch: t * (Math.PI * 0.45),
-      lift: (Math.sin(t * Math.PI) * 0.32) / baseScale,
-      scaleX: 1 + t * 0.16,
-      scaleY: shrink,
-      scaleZ: 1 + t * 0.16,
-    }, baseScale, dt);
-    rig.contactShadow.scale.setScalar(baseScale * (1 - t));
+    if (rig.enemyArchetype) {
+      applyBodyPose(rig, yaw, sampleEnemyDeathPose(rig.enemyArchetype, t), baseScale, dt);
+      animateEnemyParts(rig, unit, time, null, t, 1);
+      // Shadowling puddle spreads; the others fade with the body.
+      const shadowK = rig.enemyArchetype === EnemyArchetype.MELEE
+        ? 0.85 + t * 0.5 : Math.max(0.05, 1 - t * 0.85);
+      rig.contactShadow.scale.setScalar(baseScale * shadowK);
+    } else {
+      const shrink = Math.max(0.01, 1 - t * 0.85);
+      applyBodyPose(rig, yaw, {
+        ...neutralPose(),
+        pitch: t * (Math.PI * 0.45),
+        lift: (Math.sin(t * Math.PI) * 0.32) / baseScale,
+        scaleX: 1 + t * 0.16,
+        scaleY: shrink,
+        scaleZ: 1 + t * 0.16,
+      }, baseScale, dt);
+      rig.contactShadow.scale.setScalar(baseScale * (1 - t));
+    }
     if (rig.telegraphRing) rig.telegraphRing.visible = false;
     return;
   }
-  rig.contactShadow.scale.setScalar(baseScale);
+  rig.contactShadow.scale.setScalar(
+    baseScale * (rig.enemyArchetype === EnemyArchetype.RANGED ? 0.68
+      : rig.enemyArchetype === EnemyArchetype.ELITE ? 0.78
+      : rig.enemyArchetype ? 0.92 : 1),
+  );
 
   const isFlashing = unit.hurtFlashTimer > 0;
   const isBurning = unit.burnTimer > 0;
@@ -2757,10 +3584,13 @@ export function updatePlushCombatRig(
   if (rig.orbitStars) rig.orbitStars.rotation.y = time * (unit.isBoss ? 1.0 + unit.bossPhase * 0.35 : 1.1);
   if (rig.auraRing) rig.auraRing.scale.setScalar(0.96 + Math.sin(time * 3.0) * 0.06);
 
-  // Base pose per combat state (values unchanged from the original rig;
-  // lift is divided by baseScale because applyBodyPose scales it back).
+  // Base pose per combat state. Enemies sample their archetype rhythm;
+  // the player keeps the original values (lift divided by baseScale
+  // because applyBodyPose scales it back).
   let poseOut: MotionPose = { ...neutralPose(), tailWag: Math.sin(time * 5.2) * 0.22 };
-  if (isCasting) {
+  if (rig.enemyArchetype && !isCasting) {
+    poseOut = sampleEnemyPose(rig.enemyArchetype, unit, time);
+  } else if (isCasting) {
     // Badass power-up crouch -> heroic upward leap right before detonation!
     if (castP < 0.72) {
       const c = castP / 0.72;
@@ -2841,11 +3671,12 @@ export function updatePlushCombatRig(
       special.cancelFrom.progress,
       rig.motionGeom,
       special.cancelFrom.yawDelta,
+      special.variant,
     );
     const w = 1 - special.cancelProgress;
     poseOut = addPoseDelta(poseOut, cancelPose, w * w);
   } else if (special && !isCasting) {
-    const specialPose = sampleSpecial(special.kind, special.progress, rig.motionGeom, special.yawDelta);
+    const specialPose = sampleSpecial(special.kind, special.progress, rig.motionGeom, special.yawDelta, special.variant);
     if (
       unit.state === UnitState.MOVING ||
       unit.state === UnitState.IDLE
@@ -2857,6 +3688,7 @@ export function updatePlushCombatRig(
     // WINDUP/ATTACKING/HURT: director cancels first, so no overlay here.
   }
   applyBodyPose(rig, yaw, poseOut, baseScale, dt);
+  if (rig.enemyArchetype) animateEnemyParts(rig, unit, time, special, 0, 1);
   if (special && !special.cancelFrom && special.kind === 'dizzy') {
     rig.eyesSlot.scale.set(1.15, 0.3, 1);
   } else {
@@ -2875,7 +3707,7 @@ export function updatePlushCombatRig(
       ringMat.color.setHex(unit.isBoss ? 0xff5eb4 : 0xc07dff);
       const p = unit.windupProgress;
       ringMat.opacity = 0.25 + p * 0.55;
-      rig.telegraphRing.scale.setScalar((unit.isBoss ? 2.1 : unit.isBossScaled ? 1.65 : 1.32) * (0.7 + p * 0.45));
+      rig.telegraphRing.scale.setScalar((unit.isBoss ? 1.6 : unit.isBossScaled ? 1.25 : 1.0) * (0.72 + p * 0.42));
     } else {
       rig.telegraphRing.visible = false;
       ringMat.opacity = 0;
