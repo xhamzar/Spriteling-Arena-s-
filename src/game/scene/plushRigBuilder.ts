@@ -208,10 +208,14 @@ function computeMotionGeom(bodyGroup: THREE.Group): MotionGeom {
 /**
  * Re-pivot a slot whose children were built in body coordinates, so lag
  * rotation swings around the head/torso instead of the floor origin.
- * World placement is unchanged.
+ * World placement is unchanged. `lift` is the builder's intended extra
+ * height and must be passed explicitly: reading it back from
+ * slot.position.y breaks on rebuild, where the slot still carries the
+ * previous pivot height and every accessory would jump up by pivotY
+ * (v29 fix: glasses floated over the head, satchel strap became a
+ * giant ring after the first customization change).
  */
-function pivotizeSlot(slot: THREE.Group, pivotY: number): void {
-  const lift = slot.position.y;
+function pivotizeSlot(slot: THREE.Group, pivotY: number, lift = 0): void {
   const inner = new THREE.Group();
   inner.position.y = lift - pivotY;
   while (slot.children.length > 0) inner.add(slot.children[0]);
@@ -1643,11 +1647,13 @@ function buildHeadwear(
   accessoryColor: string,
   textures: PlushTextureSet,
   costume: CharacterCustomization['costume'] = 'classic',
-): void {
+): number {
   clearGroupAndDispose(headwearSlot);
   // Hoods/helm sit higher than the bare head; lift headwear clear of them.
-  headwearSlot.position.y = HOODED_COSTUMES.has(costume) || costume === 'classic' ? 0.17 : 0;
-  if (headwear === 'none') return;
+  // Returned for pivotizeSlot instead of parked on slot.position.y, which
+  // a later rebuild would misread as a fresh lift.
+  const lift = HOODED_COSTUMES.has(costume) || costume === 'classic' ? 0.17 : 0;
+  if (headwear === 'none') return lift;
 
   const goldMat = new THREE.MeshStandardMaterial({
     color: 0xf6c44a,
@@ -1656,14 +1662,14 @@ function buildHeadwear(
   });
 
   if (headwear === 'crown') {
-    const base = markOwned(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.18, 16), goldMat.clone()));
-    base.position.set(0, 1.84, 0.05);
+    const base = markOwned(new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.27, 0.2, 16), goldMat.clone()));
+    base.position.set(0, 1.86, 0.05);
     headwearSlot.add(base);
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
-      const tip = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 10), goldMat.clone()));
+      const tip = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), goldMat.clone()));
       tip.scale.set(0.85, 1.45, 0.85);
-      tip.position.set(Math.cos(a) * 0.23, 1.97, 0.05 + Math.sin(a) * 0.23);
+      tip.position.set(Math.cos(a) * 0.26, 2.0, 0.05 + Math.sin(a) * 0.26);
       headwearSlot.add(tip);
     }
   } else if (headwear === 'wizard_hat') {
@@ -1695,17 +1701,17 @@ function buildHeadwear(
   } else if (headwear === 'cat_ears') {
     const earMat = makePlushMaterial(accessoryColor, textures);
     const innerMat = makePlushMaterial('#ffb5c8', textures);
-    [-0.36, 0.36].forEach((x, i) => {
+    [-0.43, 0.43].forEach((x, i) => {
       const sign = i === 0 ? -1 : 1;
       const outer = markOwned(
-        new THREE.Mesh(makeCurvedFlameGeometry(0.4, 0.2, sign * 0.05, -0.02), earMat.clone()),
+        new THREE.Mesh(makeCurvedFlameGeometry(0.47, 0.23, sign * 0.05, -0.02), earMat.clone()),
       );
-      outer.position.set(x, 1.62, 0.06);
-      outer.rotation.z = -sign * 0.26;
+      outer.position.set(x, 1.6, 0.06);
+      outer.rotation.z = -sign * 0.3;
       const inner = markOwned(
-        new THREE.Mesh(makeCurvedFlameGeometry(0.24, 0.11, sign * 0.03, -0.01), innerMat.clone()),
+        new THREE.Mesh(makeCurvedFlameGeometry(0.28, 0.13, sign * 0.03, -0.01), innerMat.clone()),
       );
-      inner.position.set(x, 1.64, 0.15);
+      inner.position.set(x, 1.62, 0.16);
       inner.rotation.z = -sign * 0.26;
       headwearSlot.add(outer, inner);
     });
@@ -1723,6 +1729,7 @@ function buildHeadwear(
   }
 
   goldMat.dispose();
+  return lift;
 }
 
 function buildAccessory(
@@ -1733,6 +1740,11 @@ function buildAccessory(
   costume: CharacterCustomization['costume'] = 'classic',
 ): void {
   clearGroupAndDispose(accessorySlot);
+  // Children are built in body coordinates; never inherit the previous
+  // pivot/lag transform (pivotizeSlot re-applies the pivot afterwards).
+  accessorySlot.position.set(0, 0, 0);
+  accessorySlot.rotation.set(0, 0, 0);
+  accessorySlot.scale.set(1, 1, 1);
   if (accessory === 'none') return;
 
   const mainMat = makePlushMaterial(accessoryColor, textures);
@@ -1766,16 +1778,33 @@ function buildAccessory(
 
     accessorySlot.add(wrap, tail, charm, charmRim);
   } else if (accessory === 'glasses') {
+    // Rims centred exactly on the bead eyes (±0.2, 1.16), a hair in
+    // front of the catchlights; temple arms run back along the head
+    // sides so the frames read as worn from side/back rotation too,
+    // never floating in front of the face.
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a2f3f, roughness: 0.32, metalness: 0.52 });
     [-0.2, 0.2].forEach((x) => {
       const rim = markOwned(new THREE.Mesh(new THREE.TorusGeometry(0.142, 0.022, 10, 24), frameMat.clone()));
-      rim.position.set(x, 1.16, 0.735);
+      rim.position.set(x, 1.16, 0.75);
       accessorySlot.add(rim);
     });
     const bridge = markOwned(new THREE.Mesh(new THREE.CapsuleGeometry(0.015, 0.12, 6, 8), frameMat.clone()));
     bridge.rotation.z = Math.PI / 2;
-    bridge.position.set(0, 1.17, 0.755);
+    bridge.position.set(0, 1.17, 0.77);
     accessorySlot.add(bridge);
+    [-1, 1].forEach((sign) => {
+      // Bowed outward so the arm hugs the round head side instead of
+      // sinking into it (a straight arm disappears mid-way).
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(sign * 0.34, 1.21, 0.72),
+        new THREE.Vector3(sign * 0.73, 1.24, 0.36),
+        new THREE.Vector3(sign * 0.66, 1.25, -0.08),
+      );
+      const temple = markOwned(
+        new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.018, 8, false), frameMat.clone()),
+      );
+      accessorySlot.add(temple);
+    });
     frameMat.dispose();
   } else if (accessory === 'headphones') {
     // Band ellipse hugs the head/hood top instead of floating over it;
@@ -1785,8 +1814,8 @@ function buildAccessory(
     const band = markOwned(
       new THREE.Mesh(new THREE.TorusGeometry(hooded ? 0.76 : 0.66, 0.06, 12, 28, Math.PI), mainMat.clone()),
     );
-    band.scale.set(1, 0.92, 1);
-    band.position.set(0, hooded ? 1.26 : 1.24, 0.02);
+    band.scale.set(1, hooded ? 0.92 : 0.88, 1);
+    band.position.set(0, hooded ? 1.26 : 1.19, 0.02);
     [-cupX, cupX].forEach((x) => {
       const cup = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), mainMat.clone()));
       cup.scale.set(0.68, 1.0, 1.0);
@@ -1795,23 +1824,36 @@ function buildAccessory(
     });
     accessorySlot.add(band);
   } else if (accessory === 'backpack') {
-    const pack = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 14), mainMat.clone()));
-    pack.scale.set(0.95, 1.02, 0.65);
-    pack.position.set(0, 0.74, -0.94);
+    // Sits high on the back so it reads over the tail from behind and
+    // in profile, front face pressed into the body/costume shell.
+    const pack = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 14), mainMat.clone()));
+    pack.scale.set(0.95, 1.05, 0.62);
+    pack.position.set(0, 0.82, -0.96);
     pack.castShadow = true;
+    const pocket = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), mainMat.clone()));
+    pocket.scale.set(1.05, 0.85, 0.5);
+    pocket.position.set(0, 0.68, -1.14);
     const buckle = markOwned(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 14), goldMat.clone()));
     buckle.rotation.x = Math.PI / 2;
-    buckle.position.set(0, 0.74, -1.16);
-    accessorySlot.add(pack, buckle);
+    buckle.position.set(0, 0.94, -1.18);
+    accessorySlot.add(pack, pocket, buckle);
   } else if (accessory === 'satchel') {
     const strap = markOwned(new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.042, 10, 26), mainMat.clone()));
     strap.rotation.y = Math.PI / 4;
     strap.rotation.x = 0.55;
     strap.position.set(0, 0.78, 0);
-    const bag = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), mainMat.clone()));
-    bag.scale.set(1.05, 0.9, 0.68);
+    const bag = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), mainMat.clone()));
+    bag.scale.set(1.1, 0.95, 0.62);
     bag.position.set(0.82, 0.52, 0.3);
-    accessorySlot.add(strap, bag);
+    bag.rotation.y = 0.35;
+    const flap = markOwned(new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 12), mainMat.clone()));
+    flap.scale.set(1.12, 0.55, 0.66);
+    flap.position.set(0.82, 0.64, 0.32);
+    flap.rotation.y = 0.35;
+    const clasp = markOwned(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 12), goldMat.clone()));
+    clasp.rotation.set(Math.PI / 2, 0.35, 0);
+    clasp.position.set(0.87, 0.58, 0.44);
+    accessorySlot.add(strap, bag, flap, clasp);
   } else if (accessory === 'star_badge') {
     // Pinned on the chest surface: bare body on Base, shell otherwise.
     const badge = markOwned(new THREE.Mesh(new THREE.OctahedronGeometry(0.125, 0), goldMat.clone()));
@@ -2068,8 +2110,8 @@ export function buildModularPlushRig(
         cfg.bodyColor,
         id,
       );
-      buildHeadwear(headwearSlot, cfg.headwear, cfg.accessoryColor, plushTextures, cfg.costume);
-      pivotizeSlot(headwearSlot, 1.5);
+      const headwearLift = buildHeadwear(headwearSlot, cfg.headwear, cfg.accessoryColor, plushTextures, cfg.costume);
+      pivotizeSlot(headwearSlot, 1.5, headwearLift);
       const effectiveAccessory =
         cfg.accessory === 'scarf' && cfg.costume !== 'base' ? 'none' : cfg.accessory;
       buildAccessory(accessorySlot, effectiveAccessory, cfg.accessoryColor, plushTextures, cfg.costume);
