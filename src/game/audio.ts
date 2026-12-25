@@ -5,16 +5,44 @@ import {
 } from './settings';
 
 /**
- * Sound engine: gentle procedural music loop plus sampled sound effects
- * (static MP3s under assets/sfx/, generated with ElevenLabs — no API call
- * or key at runtime). Music and effects have separate gain channels; the
- * master mute in GameSettings silences both, the SFX switch/volume only
- * affects effects. Every sample plays through the SFX channel gain, so the
- * settings slider/mute govern samples and synth alike. The old synth
- * voices remain only as a fallback while a sample is still loading (or if
- * it fails), never layered on top of the sample for the same event.
- * Audio starts only after unlock() from a user gesture.
+ * Sound engine: sampled background-music loops (menu + battle, 30s
+ * ElevenLabs Sound Effects tracks) plus sampled sound effects — all
+ * static MP3s under assets/sfx/, no API call or key at runtime. Music
+ * and effects have separate gain channels; the master mute in
+ * GameSettings silences both, the SFX switch/volume only affects
+ * effects, and the music slider only affects music. Track changes
+ * crossfade (never two tracks at full level, never a hard cut), the
+ * music ducks briefly under hurt/level-up/ultimate/victory moments and
+ * sits low while the battle is paused, so effects stay on top. The old
+ * synth voices remain only as an SFX fallback while a sample is still
+ * loading (or if it fails), never layered on top of the sample for the
+ * same event. Audio starts only after unlock() from a user gesture.
  */
+
+export type MusicTrack = 'menu' | 'battle';
+
+/**
+ * Per-track trim before the music channel gain. Measured loudness of
+ * the shipped files differs a lot (menu mean ≈ -35 dBFS, battle mean
+ * ≈ -20 dBFS), so the quiet menu track is boosted and the hot battle
+ * track pulled down: at the default slider both sit around -35 dBFS
+ * mean, under the SFX peaks. Do not "normalize" these to 1.
+ */
+const MUSIC_TRACKS: Record<MusicTrack, { trim: number }> = {
+  menu: { trim: 1.9 },
+  battle: { trim: 0.38 },
+};
+
+/** Music channel gain at slider 1 (slider value × this). */
+const MUSIC_CHANNEL_SCALE = 0.85;
+/** Crossfade length for menu ↔ battle changes. */
+const MUSIC_CROSSFADE_SECONDS = 1.4;
+/** Fade-in when music starts from silence. */
+const MUSIC_FADE_IN_SECONDS = 1.0;
+/** Music level factor while the battle is paused. */
+const MUSIC_PAUSED_FACTOR = 0.22;
+/** Music level factor during a duck (hurt/level-up/ultimate/...). */
+const MUSIC_DUCK_FACTOR = 0.42;
 
 export type SfxName =
   | 'ui_click'
@@ -70,14 +98,32 @@ interface SampleOptions {
   playbackRate?: number;
 }
 
+interface PlayingMusic {
+  track: MusicTrack;
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+}
+
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private musicGain: GainNode | null = null;
+  /** Pause/duck factor between the track gains and the music channel. */
+  private musicDuckGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private settings: GameSettings;
-  private musicTimer: number | null = null;
-  private musicStep = 0;
-  private nextMusicTime = 0;
+  /** Track the game wants for the current screen. */
+  private desiredMusicTrack: MusicTrack = 'menu';
+  /** Track actually sounding (may be the other one while loading). */
+  private currentMusic: PlayingMusic | null = null;
+  /** Outgoing sources still fading out after a crossfade/stop. */
+  private fadingMusic = new Set<PlayingMusic>();
+  private musicData = new Map<MusicTrack, Promise<ArrayBuffer | null>>();
+  private musicBuffers = new Map<MusicTrack, AudioBuffer>();
+  private musicLoads = new Map<MusicTrack, Promise<void>>();
+  private musicPaused = false;
+  private musicDuckUntil = 0;
+  private musicDuckTimer: ReturnType<typeof setTimeout> | null = null;
+  private musicPrefetchTimer: ReturnType<typeof setTimeout> | number | null = null;
   private sfxData = new Map<SfxName, Promise<ArrayBuffer | null>>();
   private sfxBuffers = new Map<SfxName, AudioBuffer>();
   private sfxDecodeStarted = false;
@@ -93,10 +139,82 @@ export class SoundEngine {
   constructor(settings: GameSettings = DEFAULT_SETTINGS) {
     this.settings = sanitizeSettings(settings);
     // Warm the sample bytes early (browser only) so the first click can
-    // already use the real sound once unlock() decodes them.
+    // already use the real sound once unlock() decodes them. The menu
+    // track is fetched up front too (it is the first music heard); the
+    // battle track stays lazy until the studio/battle or an idle
+    // prefetch after unlock, so first load is not heavier than needed.
     if (typeof document !== 'undefined') {
       this.fetchSfxData();
+      this.fetchMusicData('menu');
     }
+  }
+
+  private fetchMusicData(track: MusicTrack): Promise<ArrayBuffer | null> {
+    const existing = this.musicData.get(track);
+    if (existing) return existing;
+    if (typeof document === 'undefined' || typeof fetch !== 'function') {
+      return Promise.resolve(null);
+    }
+    const request = fetch(`assets/sfx/music_${track}.mp3`)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .catch(() => null);
+    this.musicData.set(track, request);
+    return request;
+  }
+
+  /**
+   * Fetch + decode a music track in the background. Safe to call
+   * repeatedly; resolves when the track is ready (or has failed, in
+   * which case a later call retries). Never throws.
+   */
+  public preloadMusic(track: MusicTrack): Promise<void> {
+    if (this.musicBuffers.has(track)) return Promise.resolve();
+    const existing = this.musicLoads.get(track);
+    if (existing) return existing;
+    const job = (async () => {
+      const data = await this.fetchMusicData(track);
+      if (!data || !this.ctx || typeof this.ctx.decodeAudioData !== 'function') {
+        // No context yet (pre-unlock) or fetch failed: allow a retry
+        // once unlock() creates the context.
+        this.musicLoads.delete(track);
+        if (!data) this.musicData.delete(track);
+        return;
+      }
+      try {
+        const buffer = await this.ctx.decodeAudioData(data.slice(0));
+        this.musicBuffers.set(track, buffer);
+      } catch {
+        // Corrupt/unsupported track: stay silent, allow a later retry.
+        this.musicData.delete(track);
+      }
+      this.musicLoads.delete(track);
+      this.maybeStartMusic();
+    })();
+    this.musicLoads.set(track, job);
+    return job;
+  }
+
+  /** Fetch + decode the battle track ahead of time (studio/idle). */
+  public prefetchBattleMusic(): void {
+    void this.preloadMusic('battle');
+  }
+
+  private scheduleBattlePrefetch(): void {
+    if (this.musicPrefetchTimer !== null || this.musicBuffers.has('battle')) return;
+    const run = () => {
+      this.musicPrefetchTimer = null;
+      this.prefetchBattleMusic();
+    };
+    const idle = typeof window !== 'undefined'
+      ? (window as unknown as {
+          requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        }).requestIdleCallback
+      : undefined;
+    // Idle prefetch a few seconds after unlock: the menu is already
+    // playing by then, and Quick Battle transitions stay instant.
+    this.musicPrefetchTimer = idle
+      ? idle(run, { timeout: 4000 })
+      : setTimeout(run, 3000);
   }
 
   private fetchSfxData(): void {
@@ -142,6 +260,31 @@ export class SoundEngine {
     return this.sfxGain?.gain.value ?? 0;
   }
 
+  /** Current music channel gain after mute/slider (probe). */
+  public musicChannelGain(): number {
+    return this.musicGain?.gain.value ?? 0;
+  }
+
+  /** Current pause/duck factor applied to the music (probe). */
+  public musicDuckFactor(): number {
+    return this.musicDuckGain?.gain.value ?? 1;
+  }
+
+  /** Track the game wants for the current screen (probe). */
+  public desiredMusic(): MusicTrack {
+    return this.desiredMusicTrack;
+  }
+
+  /** Track actually sounding right now, if any (probe). */
+  public currentMusicTrack(): MusicTrack | null {
+    return this.currentMusic?.track ?? null;
+  }
+
+  /** Whether a music track is decoded and ready (probe). */
+  public musicLoaded(track: MusicTrack): boolean {
+    return this.musicBuffers.has(track);
+  }
+
   public unlock(): void {
     if (this.ctx) {
       if (!this.sfxDecodeStarted) {
@@ -161,6 +304,12 @@ export class SoundEngine {
         this.ctx = new AudioCtx();
         this.musicGain = this.ctx.createGain();
         this.sfxGain = this.ctx.createGain();
+        this.musicDuckGain = this.ctx.createGain();
+        this.musicDuckGain.gain.setValueAtTime(
+          this.musicPaused ? MUSIC_PAUSED_FACTOR : 1,
+          this.ctx.currentTime,
+        );
+        this.musicDuckGain.connect(this.musicGain);
         this.musicGain.connect(this.ctx.destination);
         this.sfxGain.connect(this.ctx.destination);
         this.applyChannelGains(true);
@@ -175,6 +324,7 @@ export class SoundEngine {
     } catch {
       this.ctx = null;
       this.musicGain = null;
+      this.musicDuckGain = null;
       this.sfxGain = null;
     }
   }
@@ -201,6 +351,60 @@ export class SoundEngine {
     return this.settings.muted;
   }
 
+  /**
+   * Point the music at a screen's track: menu/studio/end screens use
+   * 'menu', battle and its between-wave modals use 'battle'. Safe to
+   * call before unlock() (playback waits for the first gesture) and
+   * repeatedly with the same track (no restart). While the wanted
+   * track is still loading, whatever is playing keeps playing and
+   * crossfades over when it is ready — never a silent gap, never two
+   * tracks at full level.
+   */
+  public setMusicTrack(track: MusicTrack): void {
+    if (this.desiredMusicTrack === track && this.currentMusic?.track === track) {
+      return;
+    }
+    this.desiredMusicTrack = track;
+    void this.preloadMusic(track);
+    this.maybeStartMusic();
+  }
+
+  /**
+   * Battle paused (pause modal, settings, inventory): the music keeps
+   * its place but drops to a low bed until play resumes.
+   */
+  public setMusicPaused(paused: boolean): void {
+    if (this.musicPaused === paused) return;
+    this.musicPaused = paused;
+    this.applyDuckGain(paused ? 0.1 : 0.15);
+  }
+
+  public isMusicPaused(): boolean {
+    return this.musicPaused;
+  }
+
+  /** Briefly dip the music under an important effect. */
+  private duckMusic(ms: number): void {
+    this.musicDuckUntil = Math.max(this.musicDuckUntil, performance.now() + ms);
+    this.applyDuckGain(0.025);
+    if (this.musicDuckTimer !== null) clearTimeout(this.musicDuckTimer);
+    this.musicDuckTimer = setTimeout(() => {
+      this.musicDuckTimer = null;
+      this.applyDuckGain(0.18);
+    }, ms + 30);
+  }
+
+  private applyDuckGain(timeConstant: number): void {
+    if (!this.ctx || !this.musicDuckGain) return;
+    const ducking = performance.now() < this.musicDuckUntil;
+    const target = this.musicPaused
+      ? MUSIC_PAUSED_FACTOR
+      : ducking
+        ? MUSIC_DUCK_FACTOR
+        : 1;
+    this.musicDuckGain.gain.setTargetAtTime(target, this.ctx.currentTime, timeConstant);
+  }
+
   private isMusicAudible(): boolean {
     return !this.settings.muted && this.settings.musicVolume > 0;
   }
@@ -208,7 +412,9 @@ export class SoundEngine {
   private applyChannelGains(immediate = false): void {
     if (!this.ctx || !this.musicGain || !this.sfxGain) return;
     const now = this.ctx.currentTime;
-    const musicLevel = this.settings.muted ? 0 : this.settings.musicVolume * 0.16;
+    const musicLevel = this.settings.muted
+      ? 0
+      : this.settings.musicVolume * MUSIC_CHANNEL_SCALE;
     const sfxLevel =
       this.settings.muted || !this.settings.sfxEnabled ? 0 : this.settings.sfxVolume;
     if (immediate) {
@@ -221,67 +427,82 @@ export class SoundEngine {
   }
 
   private startMusic(): void {
-    if (!this.ctx || !this.musicGain || !this.isMusicAudible()) return;
-    if (this.musicTimer !== null) return;
-    this.nextMusicTime = Math.max(this.nextMusicTime, this.ctx.currentTime + 0.06);
-    this.scheduleMusic();
-    this.musicTimer = window.setInterval(() => this.scheduleMusic(), 110);
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    void this.preloadMusic(this.desiredMusicTrack);
+    // The menu track doubles as the interim bed while the battle
+    // track loads, so decode it too when battle is wanted first.
+    if (this.desiredMusicTrack === 'battle') void this.preloadMusic('menu');
+    this.scheduleBattlePrefetch();
+    this.maybeStartMusic();
+  }
+
+  /**
+   * Start/crossfade to the desired track if it is ready. If it is
+   * still loading and nothing is playing yet, start the other track
+   * as an interim bed instead of leaving silence.
+   */
+  private maybeStartMusic(): void {
+    if (!this.ctx || !this.musicDuckGain || !this.isMusicAudible()) return;
+    if (this.ctx.state !== 'running') return;
+    if (this.currentMusic?.track === this.desiredMusicTrack) return;
+    if (this.musicBuffers.has(this.desiredMusicTrack)) {
+      this.playMusicTrack(this.desiredMusicTrack);
+      return;
+    }
+    const other: MusicTrack = this.desiredMusicTrack === 'menu' ? 'battle' : 'menu';
+    if (!this.currentMusic && this.musicBuffers.has(other)) {
+      this.playMusicTrack(other);
+    }
+  }
+
+  private playMusicTrack(track: MusicTrack): void {
+    if (!this.ctx || !this.musicDuckGain) return;
+    const buffer = this.musicBuffers.get(track);
+    if (!buffer) return;
+    const now = this.ctx.currentTime;
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const gain = this.ctx.createGain();
+    const fade = this.currentMusic ? MUSIC_CROSSFADE_SECONDS : MUSIC_FADE_IN_SECONDS;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(MUSIC_TRACKS[track].trim, now + fade);
+    source.connect(gain);
+    gain.connect(this.musicDuckGain);
+    source.start(now);
+
+    const outgoing = this.currentMusic;
+    this.currentMusic = { track, source, gain };
+    if (outgoing) this.fadeOutMusic(outgoing, MUSIC_CROSSFADE_SECONDS);
+  }
+
+  private fadeOutMusic(playing: PlayingMusic, seconds: number): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.fadingMusic.add(playing);
+    try {
+      playing.gain.gain.cancelScheduledValues(now);
+      playing.gain.gain.setValueAtTime(playing.gain.gain.value, now);
+      playing.gain.gain.setTargetAtTime(0, now, Math.max(0.03, seconds / 4));
+      playing.source.stop(now + seconds + 0.1);
+    } catch {
+      // Already stopped; nothing to fade.
+    }
+    playing.source.onended = () => {
+      this.fadingMusic.delete(playing);
+      try {
+        playing.source.disconnect();
+        playing.gain.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    };
   }
 
   private stopMusic(): void {
-    if (this.musicTimer !== null) {
-      window.clearInterval(this.musicTimer);
-      this.musicTimer = null;
-    }
-    this.nextMusicTime = 0;
-  }
-
-  private scheduleMusic(): void {
-    if (!this.ctx || !this.musicGain || !this.isMusicAudible()) return;
-    if (this.ctx.state !== 'running') return;
-    if (this.nextMusicTime < this.ctx.currentTime) {
-      this.nextMusicTime = this.ctx.currentTime + 0.06;
-    }
-
-    const chords = [
-      [261.63, 329.63, 392.0, 493.88], // Cmaj7
-      [220.0, 261.63, 329.63, 392.0], // Am7
-      [174.61, 220.0, 261.63, 329.63], // Fmaj7
-      [196.0, 246.94, 293.66, 329.63], // G6
-    ];
-    const pattern = [0, 1, 2, 3, 2, 1, 2, 3];
-    const stepDuration = 0.46;
-
-    while (this.nextMusicTime < this.ctx.currentTime + 0.22) {
-      const chord = chords[Math.floor(this.musicStep / pattern.length) % chords.length];
-      const noteIndex = pattern[this.musicStep % pattern.length];
-      this.playMusicNote(chord[noteIndex], this.nextMusicTime, 0.5, 0.3);
-      if (this.musicStep % pattern.length === 0) {
-        this.playMusicNote(chord[0] / 2, this.nextMusicTime, 1.7, 0.2);
-      }
-      this.musicStep += 1;
-      this.nextMusicTime += stepDuration;
-    }
-  }
-
-  private playMusicNote(
-    frequency: number,
-    startTime: number,
-    duration: number,
-    peak: number,
-  ): void {
-    if (!this.ctx || !this.musicGain) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(frequency, startTime);
-    gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.exponentialRampToValueAtTime(peak, startTime + 0.045);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-    osc.connect(gain);
-    gain.connect(this.musicGain);
-    osc.start(startTime);
-    osc.stop(startTime + duration + 0.03);
+    const current = this.currentMusic;
+    this.currentMusic = null;
+    if (current) this.fadeOutMusic(current, 0.35);
   }
 
   private getReadyContext(): AudioContext | null {
@@ -373,6 +594,7 @@ export class SoundEngine {
 
   public playLevelUp(): void {
     this.duckBasics(400);
+    this.duckMusic(900);
     if (this.playSample('level_up', { volume: 0.95, throttleMs: 250, maxVoices: 1 }) === 'unavailable') {
       this.playWaveClear();
     }
@@ -380,6 +602,7 @@ export class SoundEngine {
 
   public playVictory(): void {
     this.duckBasics(500);
+    this.duckMusic(1400);
     if (this.playSample('victory', { volume: 1, throttleMs: 300, maxVoices: 1 }) === 'unavailable') {
       this.playWaveClear();
     }
@@ -387,6 +610,7 @@ export class SoundEngine {
 
   public playBossRoar(): void {
     this.duckBasics(500);
+    this.duckMusic(900);
     if (this.playSample('boss_roar', { volume: 0.85, throttleMs: 400, maxVoices: 1 }) === 'unavailable') {
       this.playEnemyWindup();
     }
@@ -415,6 +639,7 @@ export class SoundEngine {
   /** Player ultimate, per element. Replaces the old synth hit+cast combo. */
   public playUltimate(element: string | undefined): void {
     this.duckBasics(450);
+    this.duckMusic(800);
     const name = `ult_${elementSuffix(element)}` as SfxName;
     if (this.playSample(name, { volume: 0.8, throttleMs: 300, maxVoices: 2, group: 'ult' }) === 'unavailable') {
       this.playHit(true, false);
@@ -451,6 +676,7 @@ export class SoundEngine {
   public playHit(isCrit = false, isPlayerHurt = false): void {
     if (isPlayerHurt) {
       this.duckBasics();
+      this.duckMusic(400);
       const result = this.playSample('hurt', { volume: 0.8, throttleMs: 200, maxVoices: 2 });
       if (result !== 'unavailable') return;
     }
@@ -551,6 +777,7 @@ export class SoundEngine {
   }
 
   public playDefeat(): void {
+    this.duckMusic(1400);
     if (this.playSample('defeat', { volume: 0.75, throttleMs: 300, maxVoices: 1 }) !== 'unavailable') {
       return;
     }
@@ -574,11 +801,34 @@ export class SoundEngine {
   }
 
   public dispose(): void {
+    if (this.musicDuckTimer !== null) {
+      clearTimeout(this.musicDuckTimer);
+      this.musicDuckTimer = null;
+    }
+    if (this.musicPrefetchTimer !== null) {
+      clearTimeout(this.musicPrefetchTimer as ReturnType<typeof setTimeout>);
+      const cancelIdle = typeof window !== 'undefined'
+        ? (window as unknown as {
+            cancelIdleCallback?: (id: number) => void;
+          }).cancelIdleCallback
+        : undefined;
+      cancelIdle?.(this.musicPrefetchTimer as number);
+      this.musicPrefetchTimer = null;
+    }
     this.stopMusic();
+    for (const playing of this.fadingMusic) {
+      try {
+        playing.source.stop();
+      } catch {
+        // Already stopped.
+      }
+    }
+    this.fadingMusic.clear();
     if (this.ctx) {
       this.ctx.close().catch(() => {});
       this.ctx = null;
       this.musicGain = null;
+      this.musicDuckGain = null;
       this.sfxGain = null;
     }
   }

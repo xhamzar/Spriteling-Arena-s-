@@ -1,4 +1,4 @@
-export const GAME_VERSION_MARKER = 'v24';
+export const GAME_VERSION_MARKER = 'v25';
 export const SETTINGS_SAVE_KEY = 'spriteling_arena_settings_v1';
 export const SETTINGS_SAVE_VERSION = 1;
 
@@ -9,7 +9,7 @@ export type BattleSpeed = 1 | 2;
 export interface GameSettings {
   /** Master mute shared by the menu, HUD, keyboard, and settings sheet. */
   muted: boolean;
-  /** 0..1 gain for the procedural background-music channel. */
+  /** 0..1 gain for the background-music channel (menu/battle loops). */
   musicVolume: number;
   /** Separate on/off switch for UI and combat sound effects. */
   sfxEnabled: boolean;

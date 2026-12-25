@@ -120,10 +120,13 @@ test('music and SFX use separate gain channels under one master mute', async () 
     setValueAtTime(value: number) { this.value = value; }
     setTargetAtTime(value: number) { this.value = value; }
     exponentialRampToValueAtTime(value: number) { this.value = value; }
+    linearRampToValueAtTime(value: number) { this.value = value; }
+    cancelScheduledValues() {}
   }
   class FakeGain {
     gain = new FakeParam();
     connect() {}
+    disconnect() {}
   }
   class FakeOscillator {
     type = 'sine';
@@ -161,7 +164,7 @@ test('music and SFX use separate gain channels under one master mute', async () 
     });
     sound.unlock();
     assert.ok(gains.length >= 2, "music and sfx channel gains created");
-    assert.ok(Math.abs(gains[0].gain.value - 0.088) < 0.0001, 'music gain');
+    assert.ok(Math.abs(gains[0].gain.value - 0.4675) < 0.0001, 'music gain');
     assert.equal(gains[1].gain.value, 0.85, 'sfx gain');
 
     sound.setSettings({
@@ -170,7 +173,7 @@ test('music and SFX use separate gain channels under one master mute', async () 
       sfxEnabled: false,
       sfxVolume: 0.4,
     });
-    assert.ok(Math.abs(gains[0].gain.value - 0.04) < 0.0001, 'music-only change');
+    assert.ok(Math.abs(gains[0].gain.value - 0.2125) < 0.0001, 'music-only change');
     assert.equal(gains[1].gain.value, 0, 'sfx switch silences only effects');
 
     sound.setSettings({ ...DEFAULT_SETTINGS, muted: true });

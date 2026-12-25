@@ -101,6 +101,27 @@ export default function App() {
   const persistedOutcomeRef = useRef<string | null>(null);
   useEffect(() => {
     document.body.dataset.state = toBodyDatasetState(hud.phase);
+    // Background music follows the screen: menu track on the menu,
+    // studio, and end screens; battle track in battle and its
+    // between-wave modals. Paused battle keeps the battle track at a
+    // low bed. Playback itself waits for the first user gesture.
+    const sound = soundRef.current;
+    if (sound) {
+      const battleMusic =
+        hud.phase === GamePhase.BATTLE ||
+        hud.phase === GamePhase.BOSS_BATTLE ||
+        hud.phase === GamePhase.PAUSED ||
+        hud.phase === GamePhase.LEVEL_UP_SELECTION ||
+        hud.phase === GamePhase.WAVE_REWARD ||
+        hud.phase === GamePhase.EQUIPMENT_SHOP;
+      sound.setMusicTrack(battleMusic ? 'battle' : 'menu');
+      sound.setMusicPaused(hud.phase === GamePhase.PAUSED);
+      if (hud.phase === GamePhase.CHARACTER_SELECT) {
+        // Battle is one tap away from the studio: warm its track now
+        // so the transition crossfades instantly.
+        sound.prefetchBattleMusic();
+      }
+    }
     if (hud.phase === GamePhase.DEFEAT || hud.phase === GamePhase.VICTORY) {
       const outcomeKey = `${hud.phase}:${hud.records.lastRecordedRunId ?? hud.records.totalRuns}`;
       if (persistedOutcomeRef.current !== outcomeKey) {
@@ -131,6 +152,12 @@ export default function App() {
     // Probe hook: lets headless checks verify sample loading and the
     // SFX channel gain (mute/slider) without being able to hear audio.
     (window as unknown as { __spritelingArenaSound?: SoundEngine }).__spritelingArenaSound = sound;
+    // Music/SFX start on the first touch or key press anywhere, not
+    // just on buttons; unlock() is idempotent and button handlers
+    // keep calling it too. Nothing sounds before that first gesture.
+    const unlockOnFirstGesture = () => sound.unlock();
+    window.addEventListener('pointerdown', unlockOnFirstGesture, { once: true });
+    window.addEventListener('keydown', unlockOnFirstGesture, { once: true });
 
     engineRef.current = engine;
     soundRef.current = sound;
@@ -149,6 +176,9 @@ export default function App() {
         engine.addGold(240, undefined, undefined, false);
         engine.openEquipmentShop();
       }
+    }
+    if (engine.isBattlePhase()) {
+      sound.setMusicTrack('battle');
     }
 
     const renderer = new GameRenderer(mountEl, engine, sound, {
@@ -279,6 +309,8 @@ export default function App() {
     }
 
     return () => {
+      window.removeEventListener('pointerdown', unlockOnFirstGesture);
+      window.removeEventListener('keydown', unlockOnFirstGesture);
       if (impactTimerRef.current !== null) {
         window.clearTimeout(impactTimerRef.current);
         impactTimerRef.current = null;
