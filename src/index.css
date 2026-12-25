@@ -310,12 +310,95 @@
       .menu-stat small{display:block; font-size:.58rem; font-weight:800; letter-spacing:.07em; text-transform:uppercase; opacity:.85;}
       .menu-actions-2{grid-template-columns:1fr 1.3fr;}
       .menu-tagline{text-align:center; font-size:.72rem; font-weight:700; opacity:.95; text-shadow:0 2px 0 rgba(4,20,48,.65);}
-      @media (max-width:430px){
+      /* Mobile fit (v22): whole menu on one phone screen. Sizes follow
+         viewport height (dvh) as well as width, so a short webview under
+         the host chrome shrinks the stage/logo/records instead of
+         squeezing everything against the bottom edge. */
+      @media (max-width:600px){
+        .menu-root{height:100dvh;}
+        .menu-col{height:100%; min-height:0; box-sizing:border-box;
+          gap:clamp(.38rem,1.1dvh,.55rem);
+          padding:max(.5rem,env(safe-area-inset-top)) 0 calc(max(.65rem,env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + .35rem);}
+        .menu-col>*{flex:none;}
+        .menu-col>.menu-stage{flex:1 1 auto; min-height:0;}
         .menu-pill{display:none;}
-        .menu-btn .menu-btn-label{font-size:.86rem;} .menu-btn-primary .menu-btn-label{font-size:1.05rem;}
-        .menu-frame{width:min(54vw,300px);} .menu-logo img{width:2.7rem;}
+        .menu-header{padding:.38rem .55rem; gap:.55rem; border-radius:1.2rem;}
+        .menu-avatar{width:2.7rem; height:2.7rem; border-radius:.85rem;}
+        .menu-avatar svg{width:2.25rem; height:2.25rem;}
+        .menu-name{font-size:1.14rem;}
+        .menu-title{font-size:.67rem;}
+        .menu-iconbtn{width:2.75rem; height:2.75rem; margin-left:auto;}
+        .menu-resources{gap:.45rem;}
+        .menu-resource{padding:.27rem .6rem .27rem .38rem;}
+        .menu-resource .menu-ric{width:1.68rem; height:1.68rem;}
+        .menu-resource strong{font-size:.96rem;}
+        .menu-logo{gap:.45rem; margin-top:0;}
+        .menu-logo img{width:2.7rem;}
+        .menu-logo-text .l1{font-size:clamp(1.75rem,7.8vw,2.25rem);}
+        .menu-logo-text .l2{font-size:clamp(.94rem,4.2vw,1.18rem); letter-spacing:.46em;}
+        .menu-stage{gap:.45rem;}
+        .menu-frame{width:min(56vw,30dvh,300px); border-width:3.5px;}
+        .menu-hp{width:min(80vw,340px); padding:.3rem .7rem .44rem; border-radius:1rem;}
+        .menu-hp-label{font-size:.9rem;}
+        .menu-hp-track{height:.88rem; border-width:2.5px;}
+        .menu-actions{gap:.45rem; grid-template-columns:1.02fr 1.22fr 1.02fr;}
+        .menu-actions-2{grid-template-columns:1fr 1.25fr;}
+        .menu-btn{min-height:4.5rem; padding:.52rem .28rem; border-radius:1.1rem; gap:.1rem;}
+        .menu-btn svg{width:1.28rem; height:1.28rem;}
+        .menu-btn .menu-btn-label{font-size:.85rem; line-height:1.12; text-wrap:balance;}
+        .menu-btn-primary .menu-btn-label{font-size:1.02rem;}
+        .menu-btn .menu-btn-sub{font-size:.62rem; line-height:1.15; text-wrap:balance;}
+        .menu-records{padding:.46rem .55rem .52rem; border-radius:1.2rem;}
+        .menu-records-grid{margin-top:.36rem; gap:.4rem;}
+        .menu-stat{padding:.34rem .2rem .38rem; border-radius:.85rem;}
+        .menu-stat svg{width:1.02rem; height:1.02rem;}
+        .menu-stat strong{font-size:1rem;}
+        .menu-stat small{font-size:.54rem;}
+        .menu-tagline{font-size:.68rem; line-height:1.25;}
       }
-      @media (max-height:700px){
+      @media (max-width:600px) and (max-height:800px){
+        /* Best Wave / Best Score already sit in Records below; dropping the
+           duplicate pills gives the plush stage its breathing room back. */
+        .menu-resources{display:none;}
+        .menu-header{padding:.34rem .52rem;}
+        .menu-avatar{width:2.55rem; height:2.55rem;}
+        .menu-avatar svg{width:2.1rem; height:2.1rem;}
+        .menu-logo img{width:2.4rem;}
+        .menu-logo-text .l1{font-size:clamp(1.58rem,7.2vw,2rem);}
+        .menu-logo-text .l2{font-size:clamp(.86rem,3.9vw,1.06rem);}
+        .menu-frame{width:min(51vw,27.5dvh,280px);}
+        .menu-btn{min-height:4.25rem;}
+        .menu-records{padding:.42rem .52rem .48rem;}
+      }
+      @media (max-width:600px) and (max-height:680px){
+        .menu-col{gap:.34rem; padding-top:max(.42rem,env(safe-area-inset-top));}
+        .menu-header{padding:.3rem .5rem;}
+        .menu-avatar{width:2.4rem; height:2.4rem;}
+        .menu-avatar svg{width:1.98rem; height:1.98rem;}
+        .menu-name{font-size:1.04rem;}
+        .menu-title{font-size:.62rem;}
+        .menu-logo img{width:2.1rem;}
+        .menu-logo-text .l1{font-size:1.5rem;}
+        .menu-logo-text .l2{font-size:.82rem; letter-spacing:.4em;}
+        .menu-stage{gap:.36rem;}
+        .menu-frame{width:min(50vw,28dvh,240px);}
+        .menu-hp{padding:.24rem .62rem .36rem;}
+        .menu-hp-label{font-size:.84rem;}
+        .menu-hp-track{height:.74rem;}
+        .menu-btn{min-height:4.1rem; padding:.44rem .24rem;}
+        .menu-btn svg{width:1.14rem; height:1.14rem;}
+        .menu-btn .menu-btn-label{font-size:.81rem;}
+        .menu-btn-primary .menu-btn-label{font-size:.96rem;}
+        .menu-records{padding:.36rem .46rem .42rem;}
+        .menu-records-head{font-size:.73rem;}
+        .menu-records-grid{margin-top:.3rem; gap:.36rem;}
+        .menu-stat{padding:.28rem .16rem .32rem;}
+        .menu-stat svg{width:.92rem; height:.92rem;}
+        .menu-stat strong{font-size:.94rem; line-height:1.1;}
+        .menu-stat small{font-size:.5rem;}
+        .menu-tagline{font-size:.65rem;}
+      }
+      @media (min-width:601px) and (max-height:700px){
         .menu-logo img{width:2.6rem;} .menu-logo-text .l1{font-size:1.7rem;} .menu-logo-text .l2{font-size:.95rem;}
         .menu-frame{width:min(48vw,230px);} .menu-btn{min-height:3.3rem;}
         .menu-records{display:none;}

@@ -996,8 +996,15 @@ export class GameRenderer {
       _desiredLook.set(0, 1.05, 0);
     } else if (phase === GamePhase.MAIN_MENU) {
       const orbitAngle = Math.sin(time * 0.22) * 0.3 + Math.PI * 0.25;
-      _desiredCamPos.set(Math.sin(orbitAngle) * 14, 8.6, Math.cos(orbitAngle) * 14);
-      _desiredLook.set(0, 0.95, -0.2);
+      // Phone menu (v22): the ring/HP stack sits above screen centre, more
+      // so on short webviews, so lift the plush into the ring instead of
+      // letting the HP bar cover its face. Menu camera only; desktop and
+      // gameplay framing unchanged.
+      const lift = width <= 600
+        ? THREE.MathUtils.clamp(1.05 - (height - 640) * (0.7 / 204), 0.3, 1.05)
+        : 0;
+      _desiredCamPos.set(Math.sin(orbitAngle) * 14, 8.6 - lift, Math.cos(orbitAngle) * 14);
+      _desiredLook.set(0, 0.95 - lift, -0.2);
     } else if (phase === GamePhase.CHARACTER_SELECT) {
       if (this.previewMode === 'ingame') {
         _desiredCamPos.set(14.5, 14.5, 14.5);
