@@ -128,6 +128,9 @@ export default function App() {
     engine.setHasSavedRun(Boolean(savedRun));
 
     const sound = new SoundEngine(settings);
+    // Probe hook: lets headless checks verify sample loading and the
+    // SFX channel gain (mute/slider) without being able to hear audio.
+    (window as unknown as { __spritelingArenaSound?: SoundEngine }).__spritelingArenaSound = sound;
 
     engineRef.current = engine;
     soundRef.current = sound;
@@ -528,19 +531,29 @@ export default function App() {
 
   const handleBuyOffer = useCallback(
     (offerId: string) => {
-      unlockAndClick();
-      engineRef.current?.buyShopOffer(offerId);
+      soundRef.current?.unlock();
+      const bought = engineRef.current?.buyShopOffer(offerId) ?? false;
+      if (bought) {
+        soundRef.current?.playCoin();
+      } else {
+        soundRef.current?.playUiClick();
+      }
       persistCurrentRun();
       rendererRef.current?.syncNow();
     },
-    [unlockAndClick, persistCurrentRun],
+    [persistCurrentRun],
   );
 
   const handleRerollShop = useCallback(() => {
-    unlockAndClick();
-    engineRef.current?.rerollShop();
+    soundRef.current?.unlock();
+    const rerolled = engineRef.current?.rerollShop() ?? false;
+    if (rerolled) {
+      soundRef.current?.playCoin();
+    } else {
+      soundRef.current?.playUiClick();
+    }
     rendererRef.current?.syncNow();
-  }, [unlockAndClick]);
+  }, []);
 
   const handleShopNextWave = useCallback(() => {
     unlockAndClick();

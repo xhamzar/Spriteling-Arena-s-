@@ -627,7 +627,11 @@ export class GameRenderer {
         }
         break;
       case 'projectile_fired': {
-        this.sound.playFireCast(Boolean(event.isCrit));
+        if (event.team === Team.PLAYER) {
+          this.sound.playBasicAttack(event.element ?? playerProfile.element, Boolean(event.isCrit));
+        } else {
+          this.sound.playFireCast(Boolean(event.isCrit));
+        }
         const style = event.element ?? 'Enemy';
         const paw = event.team === Team.PLAYER && event.sourceId
           ? this.fightDirector.frameFor(event.sourceId)?.muzzle ?? null
@@ -736,8 +740,7 @@ export class GameRenderer {
         const secondary = event.secondaryColor ?? 0xffffff;
         const radius = event.radius ?? 4.8;
         const style = event.vfxStyle ?? 'meteor';
-        this.sound.playHit(true, false);
-        this.sound.playFireCast(true);
+        this.sound.playUltimate(playerProfile.element);
         this.vibrate(16);
         this.skillVfx.triggerUltimateBurst(x, z, radius, primary, secondary, style);
         // Particle budget per ultimate stays <= ~30 total (pool + sprites).
@@ -785,7 +788,7 @@ export class GameRenderer {
         break;
       }
       case 'level_up': {
-        this.sound.playWaveClear();
+        this.sound.playLevelUp();
         this.vibrate([18, 35, 18]);
         const px = this.engine.getPrimaryPlayer()?.x ?? 0;
         const pz = this.engine.getPrimaryPlayer()?.z ?? 0;
@@ -798,7 +801,7 @@ export class GameRenderer {
         break;
       }
       case 'boss_spawned':
-        this.sound.playWaveClear();
+        this.sound.playBossRoar();
         this.vibrate([30, 35, 30]);
         this.skillVfx.triggerUltimateBurst(x, z, 4.4, 0xff5eb4, 0xffca4a, 'eclipse');
         this.spawnParticles(x, 1.3, z, 20, 0xff5eb4, 5.4, 1.25, 3.0);
@@ -844,7 +847,11 @@ export class GameRenderer {
         break;
       case 'wave_cleared':
       case 'battle_victory':
-        this.sound.playWaveClear();
+        if (event.type === 'battle_victory') {
+          this.sound.playVictory();
+        } else {
+          this.sound.playWaveClear();
+        }
         if (event.type === 'battle_victory') this.vibrate([25, 45, 25, 45, 55]);
         this.skillVfx.spawnStarFlare(0, 2.0, 0, 0x8ef09c, 4.2, 0.45, 0.9, false);
         this.skillVfx.spawnShockwave(0, 0, 5.2, 0x66db6e, 0xffdf5c, 2, 0.14, true);
