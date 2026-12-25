@@ -1,0 +1,249 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { GamePhase, Team, UnitState, type UnitSnapshot } from '../types';
+import {
+  BattleMotionDirector,
+  neutralPose,
+  sampleSpecial,
+  sampleStudioMotion,
+  wrapAngle,
+  type MotionGeom,
+  type SpecialKind,
+} from './plushMotion';
+
+const GEOM: MotionGeom = { centerY: 0.92, radiusYZ: 1.05, height: 1.95 };
+const TALL_GEOM: MotionGeom = { centerY: 1.0, radiusYZ: 1.77, height: 2.72 };
+
+function assertNeutral(pose: ReturnType<typeof neutralPose>, label: string): void {
+  const n = neutralPose();
+  (Object.keys(n) as Array<keyof typeof n>).forEach((k) => {
+    const diff = k === 'pitch' || k === 'yaw'
+      ? Math.abs(wrapAngle(pose[k] - n[k]))
+      : Math.abs(pose[k] - n[k]);
+    assert.ok(diff < 0.02, `${label}: ${k}=${pose[k]} should be neutral`);
+  });
+}
+
+test('every special starts and ends exactly neutral (no drift)', () => {
+  const kinds: SpecialKind[] = [
+    'roll', 'dashslide', 'spin', 'dizzy', 'cheer', 'stretch', 'bow', 'backflip',
+  ];
+  for (const kind of kinds) {
+    assertNeutral(sampleSpecial(kind, 0, GEOM), `${kind}@0`);
+    assertNeutral(sampleSpecial(kind, 1, GEOM), `${kind}@1`);
+  }
+});
+
+test('roll is one full forward turn, spin one full yaw, backflip one full back turn', () => {
+  assert.ok(Math.abs(sampleSpecial('roll', 1, GEOM).pitch - Math.PI * 2) < 1e-6);
+  assert.ok(Math.abs(sampleSpecial('spin', 1, GEOM).yaw - Math.PI * 2) < 1e-6);
+  assert.ok(Math.abs(sampleSpecial('backflip', 0.85, GEOM).pitch + Math.PI * 2) < 0.05);
+  // Mid-roll the body is upside down; mid-dash it never rotates past a lean.
+  assert.ok(Math.abs(wrapAngle(sampleSpecial('roll', 0.5, GEOM).pitch)) > 2.6);
+  for (let p = 0; p <= 1; p += 0.05) {
+    assert.ok(Math.abs(sampleSpecial('dashslide', p, GEOM).pitch) < 0.7);
+  }
+});
+
+test('roll and backflip lift clears the tallest headwear radius', () => {
+  for (const geom of [GEOM, TALL_GEOM]) {
+    const clearance = geom.radiusYZ - geom.centerY;
+    const rollMid = sampleSpecial('roll', 0.5, geom);
+    assert.ok(rollMid.lift >= clearance, `roll lift ${rollMid.lift} < ${clearance}`);
+    const flipMid = sampleSpecial('backflip', 0.5, geom);
+    assert.ok(flipMid.lift >= clearance, `flip lift ${flipMid.lift} < ${clearance}`);
+  }
+});
+
+test('studio cycles return to the exact start pose', () => {
+  const anims = ['roll', 'spin', 'backflip', 'dashslide', 'wave', 'bow', 'stretch', 'dizzy', 'cheer'] as const;
+  for (const anim of anims) {
+    const start = sampleStudioMotion(anim, 0, GEOM);
+    assert.ok(start, anim);
+    // Roll/dash start offset behind centre (centred travel); pose is neutral.
+    assertNeutral({ ...start, fwd: 0 }, `${anim} studio@0`);
+  }
+  // Roll travel is centred: starts behind centre, peaks in front, and
+  // returns to the exact start offset (no drift, stays in frame).
+  const mid = sampleStudioMotion('roll', 0.7, GEOM);
+  const end = sampleStudioMotion('roll', 2.29, GEOM);
+  assert.ok(mid && mid.fwd > 0.5);
+  assert.ok(end && Math.abs(end.fwd + 0.62) < 0.02);
+  // Sit settles and stays seated with legs forward.
+  const sit = sampleStudioMotion('sit', 1.5, GEOM);
+  assert.ok(sit && sit.lLegX < -1.2 && sit.scaleY < 0.85);
+});
+
+function unit(partial: Partial<UnitSnapshot>): UnitSnapshot {
+  return {
+    id: 'u1', definitionId: 'ignis', name: 'Ignis', team: Team.PLAYER,
+    hp: 100, maxHp: 100, defense: 0, attackDamage: 10, attackRange: 2,
+    moveSpeed: 3, critChance: 0, x: 0, z: 0, rotationY: 0, radius: 0.6,
+    state: UnitState.IDLE, stateTimer: 0, attackCooldownTimer: 0,
+    hurtFlashTimer: 0, deathTimer: 0, walkDistance: 0, targetId: null,
+    hasAttackToken: false, windupProgress: 0, isBossScaled: false,
+    isBoss: false, bossPhase: 0, goldReward: 0, xpReward: 0,
+    burnTimer: 0, slowTimer: 0, slamTelegraphTimer: 0, slamRadius: 0,
+    ...partial,
+  };
+}
+
+function runFrames(
+  director: BattleMotionDirector,
+  units: () => UnitSnapshot[],
+  seconds: number,
+  phase: GamePhase = GamePhase.BATTLE,
+): Array<Map<string, { kind: SpecialKind; started: boolean }>> {
+  const out: Array<Map<string, { kind: SpecialKind; started: boolean }>> = [];
+  const steps = Math.round(seconds * 60);
+  for (let i = 0; i < steps; i++) {
+    out.push(director.update(units(), phase, 1 / 60) as never);
+  }
+  return out;
+}
+
+test('director: long reposition rolls, then respects cooldown and 2s gap', () => {
+  const director = new BattleMotionDirector();
+  let x = 0;
+  const enemy = unit({ id: 'e1', team: Team.ENEMY, x: 12, z: 0, state: UnitState.IDLE });
+  const frames = runFrames(director, () => {
+    x += 3 / 60;
+    return [
+      unit({ id: 'p1', x, state: UnitState.MOVING, targetId: 'e1', rotationY: Math.PI / 2 }),
+      enemy,
+    ];
+  }, 5);
+  const starts = frames.flatMap((f) => [...f.values()]).filter((f) => f.started);
+  assert.ok(starts.length >= 1, 'expected at least one roll');
+  assert.ok(starts.every((f) => f.kind === 'roll' || f.kind === 'dashslide'));
+  // 5s window: roll cooldown 3s + gap 2s caps starts at 2.
+  assert.ok(starts.length <= 2, `too many specials: ${starts.length}`);
+});
+
+test('director: no roll into a live telegraph or aimed windup', () => {
+  const director = new BattleMotionDirector();
+  let x = 0;
+  const frames = runFrames(director, () => {
+    x += 3 / 60;
+    return [
+      unit({ id: 'p1', x, state: UnitState.MOVING, targetId: 'e1' }),
+      unit({
+        id: 'e1', team: Team.ENEMY, x: 12, state: UnitState.WINDUP,
+        targetId: 'p1', slamTelegraphTimer: 0.5, slamRadius: 3,
+      }),
+    ];
+  }, 2);
+  const starts = frames.flatMap((f) => [...f.values()]).filter((f) => f.started);
+  assert.equal(starts.length, 0);
+});
+
+test('director: hurt cancels a roll into a short blend-out', () => {
+  const director = new BattleMotionDirector();
+  let x = 0;
+  let hurt = false;
+  const enemy = unit({ id: 'e1', team: Team.ENEMY, x: 14, state: UnitState.IDLE });
+  let sawRoll = false;
+  let sawCancel = false;
+  for (let i = 0; i < 180; i++) {
+    if (i === 30) hurt = true;
+    x += 3 / 60;
+    const frames = director.update(
+      [
+        unit({
+          id: 'p1', x, targetId: 'e1',
+          state: hurt ? UnitState.HURT : UnitState.MOVING,
+        }),
+        enemy,
+      ],
+      GamePhase.BATTLE,
+      1 / 60,
+    );
+    const frame = frames.get('p1');
+    if (frame?.kind === 'roll' && !frame.cancelFrom) sawRoll = true;
+    if (frame?.cancelFrom) sawCancel = true;
+    if (hurt && i > 45) {
+      assert.ok(!frame || frame.cancelProgress >= 1 || frame.cancelFrom === null || i < 40);
+    }
+  }
+  assert.ok(sawRoll, 'roll should have started');
+  assert.ok(sawCancel, 'hurt should cancel into blend-out');
+});
+
+test('director: dizzy only after hurt recovery below 25% HP', () => {
+  const director = new BattleMotionDirector();
+  let state = UnitState.HURT;
+  const frames: Array<Map<string, { kind: SpecialKind; started: boolean }>> = [];
+  for (let i = 0; i < 120; i++) {
+    if (i === 10) state = UnitState.IDLE;
+    frames.push(director.update(
+      [unit({ id: 'p1', hp: 20, state })],
+      GamePhase.BATTLE,
+      1 / 60,
+    ) as never);
+  }
+  const starts = frames.flatMap((f) => [...f.values()]).filter((f) => f.started);
+  assert.deepEqual(starts.map((f) => f.kind), ['dizzy']);
+
+  const healthy = new BattleMotionDirector();
+  let state2 = UnitState.HURT;
+  const frames2: Array<Map<string, { kind: SpecialKind; started: boolean }>> = [];
+  for (let i = 0; i < 120; i++) {
+    if (i === 10) state2 = UnitState.IDLE;
+    frames2.push(healthy.update(
+      [unit({ id: 'p1', hp: 80, state: state2 })],
+      GamePhase.BATTLE,
+      1 / 60,
+    ) as never);
+  }
+  assert.equal(frames2.flatMap((f) => [...f.values()]).filter((f) => f.started).length, 0);
+});
+
+test('director: wave cleared cheers, level up spins, victory flips then bows', () => {
+  const director = new BattleMotionDirector();
+  director.onEvent('wave_cleared');
+  const cheerFrames = runFrames(director, () => [unit({ id: 'p1' })], 0.2, GamePhase.WAVE_REWARD);
+  assert.ok(
+    cheerFrames.flatMap((f) => [...f.values()]).some((f) => f.started && f.kind === 'cheer'),
+  );
+
+  const director2 = new BattleMotionDirector();
+  director2.onEvent('level_up');
+  const spinFrames = runFrames(director2, () => [unit({ id: 'p1' })], 0.2, GamePhase.LEVEL_UP_SELECTION);
+  assert.ok(
+    spinFrames.flatMap((f) => [...f.values()]).some((f) => f.started && f.kind === 'spin'),
+  );
+
+  const director3 = new BattleMotionDirector();
+  director3.onEvent('battle_victory');
+  const victoryFrames = runFrames(director3, () => [unit({ id: 'p1' })], 3.4, GamePhase.VICTORY);
+  const kinds = victoryFrames
+    .flatMap((f) => [...f.values()])
+    .filter((f) => f.started)
+    .map((f) => f.kind);
+  assert.deepEqual(kinds.slice(0, 2), ['backflip', 'bow']);
+});
+
+test('director: at most two specials run at once', () => {
+  const director = new BattleMotionDirector();
+  const positions = new Map<string, number>();
+  let maxConcurrent = 0;
+  for (let i = 0; i < 240; i++) {
+    const units: UnitSnapshot[] = [];
+    for (let n = 0; n < 5; n++) {
+      const id = `e${n}`;
+      const x = (positions.get(id) ?? n * 2) + 3 / 60;
+      positions.set(id, x);
+      units.push(unit({
+        id, team: Team.ENEMY, x, z: n * 3,
+        state: UnitState.MOVING, targetId: 'p1',
+      }));
+    }
+    units.push(unit({ id: 'p1', x: 30, state: UnitState.IDLE }));
+    const frames = director.update(units, GamePhase.BATTLE, 1 / 60);
+    // A frame at progress 1 is the neutral end pose, not a running special.
+    const active = [...frames.values()].filter((f) => !f.cancelFrom && f.progress < 1).length;
+    maxConcurrent = Math.max(maxConcurrent, active);
+  }
+  assert.ok(maxConcurrent <= 2, `concurrent specials: ${maxConcurrent}`);
+  assert.ok(maxConcurrent >= 1, 'expected some enemy rolls');
+});

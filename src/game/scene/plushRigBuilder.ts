@@ -6,6 +6,19 @@ import type {
   PlushAnimationState,
 } from '../data/customization';
 import { EnemyArchetype, UnitState, type UnitSnapshot } from '../types';
+import {
+  addPoseDelta,
+  clamp01,
+  DEFAULT_MOTION_GEOM,
+  lerpPose,
+  neutralPose,
+  sampleSpecial,
+  sampleStudioMotion,
+  wrapAngle,
+  type MotionGeom,
+  type MotionPose,
+  type SpecialFrame,
+} from './plushMotion';
 import type { PlushTextureSet } from './plushTextures';
 
 export interface AnimBlendState {
@@ -25,6 +38,19 @@ export interface AnimBlendState {
   earTilt: number;
   tailWag: number;
   popTimer: number;
+  /** Studio motion clock + cross-fade from the previous pose. */
+  showcaseAnim: PlushAnimationState | null;
+  showcaseStart: number;
+  transFrom: MotionPose | null;
+  transT: number;
+  lastPose: MotionPose;
+  /** Damped headwear/accessory lag spring (radians, capped ~10deg). */
+  lagX: number;
+  lagZ: number;
+  lagVX: number;
+  lagVZ: number;
+  prevPitch: number;
+  prevYawTotal: number;
 }
 
 export interface ModularPlushRig {
@@ -55,6 +81,8 @@ export interface ModularPlushRig {
   flameParts: THREE.Object3D[];
   tailGroup?: THREE.Group;
   animState: AnimBlendState;
+  /** Pivot + clearance radius for rolls/flips, incl. costume/headwear. */
+  motionGeom: MotionGeom;
   currentExpression: ExpressionId;
   triggerSwapPop: () => void;
   applyCustomization: (spritelingId: string, config: CharacterCustomization) => void;
@@ -79,7 +107,182 @@ function makeDefaultAnimState(): AnimBlendState {
     earTilt: 0,
     tailWag: 0,
     popTimer: 0,
+    showcaseAnim: null,
+    showcaseStart: 0,
+    transFrom: null,
+    transT: 1,
+    lastPose: neutralPose(),
+    lagX: 0,
+    lagZ: 0,
+    lagVX: 0,
+    lagVZ: 0,
+    prevPitch: 0,
+    prevYawTotal: 0,
   };
+}
+
+const _geomCorner = new THREE.Vector3();
+const _geomMatrix = new THREE.Matrix4();
+const _geomInv = new THREE.Matrix4();
+
+/**
+ * Measure the rig in body-local space: pivot near the body centre plus the
+ * farthest surface distance in the pitch plane, costume/headwear/accessory
+ * included. Rolls and flips lift by this radius so nothing clips the floor
+ * and the whole outfit rotates as one group.
+ */
+function computeMotionGeom(bodyGroup: THREE.Group): MotionGeom {
+  const savedPos = bodyGroup.position.clone();
+  const savedQuat = bodyGroup.quaternion.clone();
+  const savedScale = bodyGroup.scale.clone();
+  bodyGroup.position.set(0, 0, 0);
+  bodyGroup.quaternion.identity();
+  bodyGroup.scale.set(1, 1, 1);
+  bodyGroup.updateMatrixWorld(true);
+  _geomInv.copy(bodyGroup.matrixWorld).invert();
+
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const corners: Array<[number, number]> = [];
+  const walk = (obj: THREE.Object3D): void => {
+    if (!obj.visible) return; // e.g. ears hidden under a hood
+    obj.children.forEach(walk);
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const bb = mesh.geometry.boundingBox;
+    if (!bb) return;
+    _geomMatrix.multiplyMatrices(_geomInv, mesh.matrixWorld);
+    for (const cx of [bb.min.x, bb.max.x]) {
+      for (const cy of [bb.min.y, bb.max.y]) {
+        for (const cz of [bb.min.z, bb.max.z]) {
+          _geomCorner.set(cx, cy, cz).applyMatrix4(_geomMatrix);
+          minY = Math.min(minY, _geomCorner.y);
+          maxY = Math.max(maxY, _geomCorner.y);
+          corners.push([_geomCorner.y, _geomCorner.z]);
+        }
+      }
+    }
+  };
+  walk(bodyGroup);
+
+  bodyGroup.position.copy(savedPos);
+  bodyGroup.quaternion.copy(savedQuat);
+  bodyGroup.scale.copy(savedScale);
+  bodyGroup.updateMatrixWorld(true);
+
+  if (!Number.isFinite(minY) || corners.length === 0) return { ...DEFAULT_MOTION_GEOM };
+  const centerY = Math.min(1.0, Math.max(0.45, (minY + maxY) / 2));
+  let radiusYZ = 0.55;
+  for (const [y, z] of corners) {
+    radiusYZ = Math.max(radiusYZ, Math.hypot(y - centerY, z));
+  }
+  return { centerY, radiusYZ, height: maxY - minY };
+}
+
+/**
+ * Re-pivot a slot whose children were built in body coordinates, so lag
+ * rotation swings around the head/torso instead of the floor origin.
+ * World placement is unchanged.
+ */
+function pivotizeSlot(slot: THREE.Group, pivotY: number): void {
+  const lift = slot.position.y;
+  const inner = new THREE.Group();
+  inner.position.y = lift - pivotY;
+  while (slot.children.length > 0) inner.add(slot.children[0]);
+  slot.add(inner);
+  slot.position.set(0, pivotY, 0);
+  slot.rotation.set(0, 0, 0);
+  slot.scale.set(1, 1, 1);
+}
+
+const _qYaw = new THREE.Quaternion();
+const _qPitch = new THREE.Quaternion();
+const _qTilt = new THREE.Quaternion();
+const _axisX = new THREE.Vector3(1, 0, 0);
+const _axisY = new THREE.Vector3(0, 1, 0);
+const _axisZ = new THREE.Vector3(0, 0, 1);
+const _pivotWorld = new THREE.Vector3();
+
+/**
+ * Apply a motion pose around the body-centre pivot. Costume, headwear and
+ * accessory live inside bodyGroup, so they roll/flip as one group and can
+ * never detach; the contact shadow stays at the logical root position.
+ * `lift`/`fwd`/`side` are local rig units, scaled by baseScale here.
+ */
+function applyBodyPose(
+  rig: ModularPlushRig,
+  yaw: number,
+  poseIn: MotionPose,
+  baseScale: number,
+  dt: number,
+): void {
+  const s = rig.animState;
+  const geom = rig.motionGeom;
+  const yawTotal = yaw + poseIn.yaw;
+
+  _qYaw.setFromAxisAngle(_axisY, yawTotal);
+  _qPitch.setFromAxisAngle(_axisX, poseIn.pitch);
+  _qTilt.setFromAxisAngle(_axisZ, poseIn.tilt);
+  const b = rig.bodyGroup;
+  b.quaternion.copy(_qYaw).multiply(_qPitch).multiply(_qTilt);
+  b.scale.set(
+    baseScale * poseIn.scaleX,
+    baseScale * poseIn.scaleY,
+    baseScale * poseIn.scaleZ,
+  );
+
+  // Place the pivot centre, then back out the group origin.
+  const sinYaw = Math.sin(yaw);
+  const cosYaw = Math.cos(yaw);
+  const offX = (poseIn.side * cosYaw + poseIn.fwd * sinYaw) * baseScale;
+  const offZ = (-poseIn.side * sinYaw + poseIn.fwd * cosYaw) * baseScale;
+  _pivotWorld.set(0, geom.centerY * baseScale * poseIn.scaleY, 0).applyQuaternion(b.quaternion);
+  b.position.set(
+    offX - _pivotWorld.x,
+    // Squash keeps the bottom planted; lift raises the squashed centre.
+    (geom.centerY * poseIn.scaleY + poseIn.lift) * baseScale - _pivotWorld.y,
+    offZ - _pivotWorld.z,
+  );
+
+  rig.leftArmSlot.rotation.set(poseIn.lArmX, 0, poseIn.lArmZ);
+  rig.rightArmSlot.rotation.set(poseIn.rArmX, 0, poseIn.rArmZ);
+  rig.leftArmSlot.position.set(-0.67 - poseIn.armOut, 0.74 + poseIn.lArmLift, 0.07);
+  rig.rightArmSlot.position.set(0.67 + poseIn.armOut, 0.74 + poseIn.rArmLift, 0.07);
+  rig.leftLegSlot.rotation.set(poseIn.lLegX, 0, poseIn.lLegZ);
+  rig.rightLegSlot.rotation.set(poseIn.rLegX, 0, poseIn.rLegZ);
+  rig.leftLegSlot.position.set(-0.26, 0.21 + poseIn.legLift, 0.1 + poseIn.legFwd);
+  rig.rightLegSlot.position.set(0.26, 0.21 + poseIn.legLift, 0.1 + poseIn.legFwd);
+  rig.earsSlot.rotation.x = poseIn.earTilt + s.lagX * 0.4;
+  if (rig.tailGroup) rig.tailGroup.rotation.y = poseIn.tailWag;
+  rig.mouthSlot.scale.set(
+    1 + poseIn.mouthOpen * 0.7,
+    1 + poseIn.mouthOpen * 2.2,
+    1,
+  );
+
+  // Damped headwear/accessory lag: trails pitch/yaw velocity, capped at
+  // ~10 degrees, springing back to exact rest so nothing stays askew.
+  if (dt > 0.0001) {
+    const pitchVel = wrapAngle(poseIn.pitch - s.prevPitch) / dt;
+    const yawVel = wrapAngle(yawTotal - s.prevYawTotal) / dt;
+    const cap = 0.18;
+    const targetX = Math.max(-cap, Math.min(cap, -pitchVel * 0.028));
+    const targetZ = Math.max(-cap, Math.min(cap, yawVel * 0.02));
+    const stiffness = 110;
+    const damping = 15;
+    s.lagVX += ((targetX - s.lagX) * stiffness - s.lagVX * damping) * dt;
+    s.lagVZ += ((targetZ - s.lagZ) * stiffness - s.lagVZ * damping) * dt;
+    s.lagX = Math.max(-cap, Math.min(cap, s.lagX + s.lagVX * dt));
+    s.lagZ = Math.max(-cap, Math.min(cap, s.lagZ + s.lagVZ * dt));
+  }
+  s.prevPitch = poseIn.pitch;
+  s.prevYawTotal = yawTotal;
+  rig.headwearSlot.rotation.set(s.lagX, 0, s.lagZ);
+  rig.headwearSlot.scale.setScalar(1 + poseIn.accessoryFlare * 0.5);
+  rig.accessorySlot.rotation.set(s.lagX * 0.6, 0, s.lagZ * 0.6);
+  rig.accessorySlot.scale.setScalar(1 + poseIn.accessoryFlare);
+  s.lastPose = { ...poseIn };
 }
 
 function makePlushMaterial(
@@ -1728,6 +1931,7 @@ export function buildModularPlushRig(
     baseEmissiveIntensities,
     flameParts,
     animState: makeDefaultAnimState(),
+    motionGeom: { ...DEFAULT_MOTION_GEOM },
     currentExpression: customization.expression,
     triggerSwapPop: () => {
       rig.animState.popTimer = 0.28;
@@ -1833,12 +2037,17 @@ export function buildModularPlushRig(
         id,
       );
       buildHeadwear(headwearSlot, cfg.headwear, cfg.accessoryColor, plushTextures, cfg.costume);
+      pivotizeSlot(headwearSlot, 1.5);
       const effectiveAccessory =
         cfg.accessory === 'scarf' && cfg.costume !== 'base' ? 'none' : cfg.accessory;
       buildAccessory(accessorySlot, effectiveAccessory, cfg.accessoryColor, plushTextures, cfg.costume);
+      pivotizeSlot(accessorySlot, 0.85);
       const fx = buildEffects(effectsSlot, cfg.effect, profile.elementColorHex);
       rig.auraRing = fx.auraRing;
       rig.orbitStars = fx.orbitStars;
+
+      // Roll/flip clearance for this exact look (costume+headwear+accessory).
+      rig.motionGeom = computeMotionGeom(bodyGroup);
 
       // Refresh hurt-flash material list
       flashMaterials.length = 0;
@@ -2142,6 +2351,7 @@ export function buildPlushShadowlingRig(
     baseEmissiveIntensities,
     flameParts,
     animState: makeDefaultAnimState(),
+    motionGeom: computeMotionGeom(bodyGroup),
     currentExpression: isBoss || isElite ? 'angry' : 'happy',
     triggerSwapPop: () => {},
     applyCustomization: () => {},
@@ -2170,16 +2380,41 @@ export function buildPlushShadowlingRig(
 }
 
 /**
- * Smoothly blended showcase animation updater for all 10 plush animations,
- * complete with natural blinking, ear sway, tail wag, and elastic outfit-swap pop.
+ * Showcase animation updater for all 20 plush animations. The classic ten
+ * keep their exponential blend; the new motions (roll/spin/flip/...) are
+ * sampled directly by cycle time so full rotations stay crisp, with a
+ * 120ms cross-fade from the previous pose on every switch.
  */
 export function animatePlushShowcase(
   rig: ModularPlushRig,
   anim: PlushAnimationState,
   time: number,
   dt = 0.016,
+  yaw = 0,
 ): void {
   const s = rig.animState;
+  if (s.showcaseAnim !== anim) {
+    s.transFrom = { ...s.lastPose };
+    s.transT = 0;
+    s.showcaseAnim = anim;
+    s.showcaseStart = time;
+    // Seed the classic blend state from the pose we are leaving.
+    s.posY = s.lastPose.lift;
+    s.posZ = s.lastPose.fwd;
+    s.rotX = wrapAngle(s.lastPose.pitch);
+    s.rotZ = s.lastPose.tilt;
+    s.scaleX = s.lastPose.scaleX;
+    s.scaleY = s.lastPose.scaleY;
+    s.scaleZ = s.lastPose.scaleZ;
+    s.lArmX = s.lastPose.lArmX;
+    s.rArmX = s.lastPose.rArmX;
+    s.lArmZ = s.lastPose.lArmZ;
+    s.rArmZ = s.lastPose.rArmZ;
+    s.lLegX = s.lastPose.lLegX;
+    s.rLegX = s.lastPose.rLegX;
+    s.earTilt = s.lastPose.earTilt;
+    s.tailWag = s.lastPose.tailWag;
+  }
   let posY = 0;
   let posZ = 0;
   let rotX = 0;
@@ -2332,6 +2567,8 @@ export function animatePlushShowcase(
       tailWag = Math.sin(time * 9) * 0.35;
       break;
     }
+    default:
+      break; // new motions are sampled directly below
   }
 
   // Smooth exponential cross-fade between animation states
@@ -2363,22 +2600,45 @@ export function animatePlushShowcase(
     popMulY = 1 + bounce;
   }
 
-  const b = rig.bodyGroup;
-  b.position.set(0, s.posY, s.posZ);
-  b.rotation.set(s.rotX, b.rotation.y, s.rotZ);
-  b.scale.set(s.scaleX * popMulX, s.scaleY * popMulY, s.scaleZ * popMulX);
-
-  rig.leftArmSlot.rotation.set(s.lArmX, 0, s.lArmZ);
-  rig.rightArmSlot.rotation.set(s.rArmX, 0, s.rArmZ);
-  rig.leftLegSlot.rotation.set(s.lLegX, 0, 0);
-  rig.rightLegSlot.rotation.set(s.rLegX, 0, 0);
-  rig.earsSlot.rotation.x = s.earTilt;
-  if (rig.tailGroup) {
-    rig.tailGroup.rotation.y = s.tailWag;
+  const studioPose = sampleStudioMotion(anim, time - s.showcaseStart, rig.motionGeom);
+  let finalPose: MotionPose = studioPose ?? {
+    ...neutralPose(),
+    pitch: s.rotX,
+    tilt: s.rotZ,
+    lift: s.posY,
+    fwd: s.posZ,
+    scaleX: s.scaleX,
+    scaleY: s.scaleY,
+    scaleZ: s.scaleZ,
+    lArmX: s.lArmX,
+    rArmX: s.rArmX,
+    lArmZ: s.lArmZ,
+    rArmZ: s.rArmZ,
+    lLegX: s.lLegX,
+    rLegX: s.rLegX,
+    earTilt: s.earTilt,
+    tailWag: s.tailWag,
+  };
+  if (s.transFrom && s.transT < 0.12) {
+    s.transT = Math.min(0.12, s.transT + dt);
+    const blend = clamp01(s.transT / 0.12);
+    finalPose = lerpPose(s.transFrom, finalPose, blend * blend * (3 - 2 * blend));
+    if (s.transT >= 0.12) s.transFrom = null;
   }
+  finalPose = {
+    ...finalPose,
+    scaleX: finalPose.scaleX * popMulX,
+    scaleY: finalPose.scaleY * popMulY,
+    scaleZ: finalPose.scaleZ * popMulX,
+  };
+  applyBodyPose(rig, yaw, finalPose, 1, dt);
 
-  // Natural gentle eye blink (~every 3.4s, skipped when sleepy)
-  if (rig.currentExpression !== 'sleepy') {
+  // Dizzy/stretch squeeze the eyes shut; otherwise natural gentle blink.
+  if (anim === 'dizzy') {
+    rig.eyesSlot.scale.set(1.15, 0.3, 1);
+  } else if (anim === 'stretch') {
+    rig.eyesSlot.scale.set(1, 0.25, 1);
+  } else if (rig.currentExpression !== 'sleepy') {
     const blinkCycle = time % 3.4;
     let blinkScaleY = 1;
     if (blinkCycle > 3.22) {
@@ -2401,9 +2661,10 @@ export function updatePlushCombatRig(
   unit: UnitSnapshot,
   time: number,
   deathDuration: number,
+  dt = 0.016,
+  special: SpecialFrame | null = null,
 ): void {
   rig.root.position.set(unit.x, 0, unit.z);
-  rig.bodyGroup.rotation.y = unit.rotationY;
 
   const baseScale = unit.isBoss
     ? 1.82
@@ -2414,30 +2675,38 @@ export function updatePlushCombatRig(
         : unit.isBossScaled
           ? 1.28
           : 1.0;
+  const yaw = unit.rotationY;
+
+  if (unit.state === UnitState.DEAD) {
+    rig.root.visible = false;
+    return;
+  }
+  rig.root.visible = true;
 
   if (unit.state === UnitState.SPAWNING) {
     const t = Math.min(1, 1 - unit.stateTimer / (unit.isBoss ? 0.8 : 0.4));
     const pop = 0.2 + t * 0.8 + Math.sin(t * Math.PI) * 0.18;
-    rig.bodyGroup.scale.setScalar(baseScale * pop);
+    applyBodyPose(rig, yaw, { ...neutralPose(), scaleX: pop, scaleY: pop, scaleZ: pop }, baseScale, dt);
     rig.contactShadow.scale.setScalar(baseScale * t);
-  } else if (unit.state === UnitState.DYING) {
+    return;
+  }
+  if (unit.state === UnitState.DYING) {
+    // Death outranks every special; the fall starts from a clean pose.
     const t = Math.min(1, unit.deathTimer / Math.max(0.05, deathDuration));
-    rig.bodyGroup.rotation.x = t * (Math.PI * 0.45);
-    rig.bodyGroup.position.y = Math.sin(t * Math.PI) * 0.32;
     const shrink = Math.max(0.01, 1 - t * 0.85);
-    rig.bodyGroup.scale.set(baseScale * (1 + t * 0.16), baseScale * shrink, baseScale * (1 + t * 0.16));
+    applyBodyPose(rig, yaw, {
+      ...neutralPose(),
+      pitch: t * (Math.PI * 0.45),
+      lift: (Math.sin(t * Math.PI) * 0.32) / baseScale,
+      scaleX: 1 + t * 0.16,
+      scaleY: shrink,
+      scaleZ: 1 + t * 0.16,
+    }, baseScale, dt);
     rig.contactShadow.scale.setScalar(baseScale * (1 - t));
     if (rig.telegraphRing) rig.telegraphRing.visible = false;
     return;
-  } else if (unit.state === UnitState.DEAD) {
-    rig.root.visible = false;
-    return;
-  } else {
-    rig.root.visible = true;
-    rig.bodyGroup.rotation.x = 0;
-    rig.bodyGroup.scale.setScalar(baseScale);
-    rig.contactShadow.scale.setScalar(baseScale);
   }
+  rig.contactShadow.scale.setScalar(baseScale);
 
   const isFlashing = unit.hurtFlashTimer > 0;
   const isBurning = unit.burnTimer > 0;
@@ -2469,79 +2738,111 @@ export function updatePlushCombatRig(
   });
   if (rig.orbitStars) rig.orbitStars.rotation.y = time * (unit.isBoss ? 1.0 + unit.bossPhase * 0.35 : 1.1);
   if (rig.auraRing) rig.auraRing.scale.setScalar(0.96 + Math.sin(time * 3.0) * 0.06);
-  if (rig.tailGroup) rig.tailGroup.rotation.y = Math.sin(time * 5.2) * 0.22;
 
+  // Base pose per combat state (values unchanged from the original rig;
+  // lift is divided by baseScale because applyBodyPose scales it back).
+  let poseOut: MotionPose = { ...neutralPose(), tailWag: Math.sin(time * 5.2) * 0.22 };
   if (isCasting) {
-    // Badass power-up crouch → heroic upward leap right before detonation!
+    // Badass power-up crouch -> heroic upward leap right before detonation!
     if (castP < 0.72) {
       const c = castP / 0.72;
-      const tremor = Math.sin(time * 48) * 0.045 * c;
-      rig.bodyGroup.position.x = tremor;
-      rig.bodyGroup.position.y = c * 0.14;
-      rig.bodyGroup.rotation.x = -0.26 * c;
-      rig.bodyGroup.scale.set(
-        baseScale * (1 + c * 0.22),
-        baseScale * (1 - c * 0.16),
-        baseScale * (1 + c * 0.22),
-      );
-      rig.leftArmSlot.rotation.set(-2.25 * c, 0, -0.4 * c);
-      rig.rightArmSlot.rotation.set(-2.25 * c, 0, 0.4 * c);
+      poseOut = {
+        ...poseOut,
+        side: (Math.sin(time * 48) * 0.045 * c) / baseScale,
+        lift: (c * 0.14) / baseScale,
+        pitch: -0.26 * c,
+        scaleX: 1 + c * 0.22,
+        scaleY: 1 - c * 0.16,
+        scaleZ: 1 + c * 0.22,
+        lArmX: -2.25 * c, rArmX: -2.25 * c,
+        lArmZ: -0.4 * c, rArmZ: 0.4 * c,
+      };
     } else {
       const launch = (castP - 0.72) / 0.28;
-      rig.bodyGroup.position.x = 0;
-      rig.bodyGroup.position.y = 0.14 + Math.sin(launch * Math.PI * 0.5) * 1.15;
-      rig.bodyGroup.rotation.x = -0.15 + launch * 0.42;
-      rig.bodyGroup.scale.set(
-        baseScale * (0.86),
-        baseScale * (1.28),
-        baseScale * (0.88),
-      );
-      rig.leftArmSlot.rotation.set(-2.4, 0, -0.55);
-      rig.rightArmSlot.rotation.set(-2.4, 0, 0.55);
+      poseOut = {
+        ...poseOut,
+        lift: (0.14 + Math.sin(launch * Math.PI * 0.5) * 1.15) / baseScale,
+        pitch: -0.15 + launch * 0.42,
+        scaleX: 0.86, scaleY: 1.28, scaleZ: 0.88,
+        lArmX: -2.4, rArmX: -2.4,
+        lArmZ: -0.55, rArmZ: 0.55,
+      };
     }
   } else if (unit.state === UnitState.MOVING) {
-    rig.bodyGroup.position.x = 0;
     const stride = unit.walkDistance * 5.8;
     const hop = Math.abs(Math.sin(stride));
-    rig.bodyGroup.position.y = hop * 0.16;
-    rig.bodyGroup.rotation.x = 0.12;
-    rig.leftLegSlot.rotation.x = Math.sin(stride) * 0.55;
-    rig.rightLegSlot.rotation.x = -Math.sin(stride) * 0.55;
-    rig.leftArmSlot.rotation.x = -Math.sin(stride) * 0.4;
-    rig.rightArmSlot.rotation.x = Math.sin(stride) * 0.4;
+    poseOut = {
+      ...poseOut,
+      lift: (hop * 0.16) / baseScale,
+      pitch: 0.12,
+      lLegX: Math.sin(stride) * 0.55,
+      rLegX: -Math.sin(stride) * 0.55,
+      lArmX: -Math.sin(stride) * 0.4,
+      rArmX: Math.sin(stride) * 0.4,
+    };
   } else if (unit.state === UnitState.WINDUP) {
-    rig.bodyGroup.position.x = 0;
     const p = unit.windupProgress;
-    rig.bodyGroup.position.y = p * 0.14;
-    rig.bodyGroup.rotation.x = -0.26 * p;
-    rig.bodyGroup.scale.set(
-      baseScale * (1 + p * 0.18),
-      baseScale * (1 - p * 0.13),
-      baseScale * (1 + p * 0.18),
-    );
-    rig.leftArmSlot.rotation.x = -1.45 * p;
-    rig.rightArmSlot.rotation.x = -1.45 * p;
+    poseOut = {
+      ...poseOut,
+      lift: (p * 0.14) / baseScale,
+      pitch: -0.26 * p,
+      scaleX: 1 + p * 0.18,
+      scaleY: 1 - p * 0.13,
+      scaleZ: 1 + p * 0.18,
+      lArmX: -1.45 * p, rArmX: -1.45 * p,
+    };
   } else if (unit.state === UnitState.ATTACKING || unit.state === UnitState.RECOVERY) {
-    rig.bodyGroup.position.x = 0;
     const isStrike = unit.state === UnitState.ATTACKING;
-    rig.bodyGroup.rotation.x = isStrike ? 0.34 : 0.06;
-    rig.bodyGroup.scale.set(
-      baseScale * (isStrike ? 0.86 : 1.0),
-      baseScale * (isStrike ? 1.18 : 1.0),
-      baseScale * (isStrike ? 1.12 : 1.0),
-    );
+    poseOut = {
+      ...poseOut,
+      pitch: isStrike ? 0.34 : 0.06,
+      scaleX: isStrike ? 0.86 : 1.0,
+      scaleY: isStrike ? 1.18 : 1.0,
+      scaleZ: isStrike ? 1.12 : 1.0,
+    };
   } else if (unit.state === UnitState.HURT) {
-    rig.bodyGroup.position.x = 0;
-    rig.bodyGroup.scale.set(baseScale * 1.22, baseScale * 0.78, baseScale * 1.22);
+    poseOut = { ...poseOut, scaleX: 1.22, scaleY: 0.78, scaleZ: 1.22 };
   } else {
-    rig.bodyGroup.position.x = 0;
     const breathe = Math.sin(time * 2.6 + unit.x * 0.4);
-    rig.bodyGroup.position.y = Math.abs(breathe) * 0.04;
-    rig.bodyGroup.scale.set(
-      baseScale * (1 + breathe * 0.025),
-      baseScale * (1 - breathe * 0.02),
-      baseScale * (1 + breathe * 0.025),
+    poseOut = {
+      ...poseOut,
+      lift: (Math.abs(breathe) * 0.04) / baseScale,
+      scaleX: 1 + breathe * 0.025,
+      scaleY: 1 - breathe * 0.02,
+      scaleZ: 1 + breathe * 0.025,
+    };
+  }
+
+  // Visual special overlay. Priority: death > hurt > cast > attack/windup
+  // > special > locomotion > idle. An active special replaces the moving
+  // hop / idle breathe; an interrupted one blends out over the real pose
+  // in ~100ms without delaying it.
+  if (special?.cancelFrom) {
+    const cancelPose = sampleSpecial(
+      special.cancelFrom.kind,
+      special.cancelFrom.progress,
+      rig.motionGeom,
+      special.cancelFrom.yawDelta,
     );
+    const w = 1 - special.cancelProgress;
+    poseOut = addPoseDelta(poseOut, cancelPose, w * w);
+  } else if (special && !isCasting) {
+    const specialPose = sampleSpecial(special.kind, special.progress, rig.motionGeom, special.yawDelta);
+    if (
+      unit.state === UnitState.MOVING ||
+      unit.state === UnitState.IDLE
+    ) {
+      poseOut = specialPose;
+    } else if (unit.state === UnitState.RECOVERY) {
+      poseOut = addPoseDelta(poseOut, specialPose, 0.35);
+    }
+    // WINDUP/ATTACKING/HURT: director cancels first, so no overlay here.
+  }
+  applyBodyPose(rig, yaw, poseOut, baseScale, dt);
+  if (special && !special.cancelFrom && special.kind === 'dizzy') {
+    rig.eyesSlot.scale.set(1.15, 0.3, 1);
+  } else {
+    rig.eyesSlot.scale.set(1, 1, 1);
   }
 
   if (rig.telegraphRing) {

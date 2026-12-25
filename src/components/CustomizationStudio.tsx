@@ -55,6 +55,9 @@ const TABS: Array<{ id: StudioTab; icon: UiIconName; label: string }> = [
 const ANIM_ICONS: Record<PlushAnimationState, UiIconName> = {
   idle: 'anim-idle', bounce: 'anim-bounce', walk: 'anim-walk', run: 'anim-run', jump: 'anim-jump',
   attack: 'anim-attack', hurt: 'anim-hurt', sleep: 'anim-sleep', dance: 'anim-dance', victory: 'anim-victory',
+  roll: 'anim-roll', spin: 'anim-spin', backflip: 'anim-backflip', dashslide: 'anim-dashslide',
+  wave: 'anim-wave', bow: 'anim-bow', sit: 'anim-sit', stretch: 'anim-stretch',
+  dizzy: 'anim-dizzy', cheer: 'anim-cheer',
 };
 
 /**
@@ -287,6 +290,19 @@ export function CustomizationStudio({
 
             {activeTab === 'effects' && (
               <div className="space-y-2">
+                <div className="flex items-center gap-2 px-1 pt-1" aria-hidden="true">
+                  <UiIcon name="plush-note" className="w-4 h-4 opacity-80" />
+                  <span className="flex-1 h-px bg-white/20" />
+                </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {PLUSH_ANIMATION_OPTIONS.map((anim) => (
+                    <button key={anim.id} type="button" aria-pressed={previewAnimation === anim.id}
+                      aria-label={`${anim.label} animation`} title={anim.label}
+                      onClick={() => onChangeAnimation(anim.id)} className="ui-card !min-h-[2.75rem]">
+                      <UiIcon name={ANIM_ICONS[anim.id]} className="w-7 h-7" />
+                    </button>
+                  ))}
+                </div>
                 <div className="grid grid-cols-4 gap-1.5">
                   {EFFECT_CATALOG.map((fx) => {
                     const active = customization.effect === fx.id;
@@ -300,19 +316,6 @@ export function CustomizationStudio({
                       </button>
                     );
                   })}
-                </div>
-                <div className="flex items-center gap-2 px-1 pt-1" aria-hidden="true">
-                  <UiIcon name="plush-note" className="w-4 h-4 opacity-80" />
-                  <span className="flex-1 h-px bg-white/20" />
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {PLUSH_ANIMATION_OPTIONS.map((anim) => (
-                    <button key={anim.id} type="button" aria-pressed={previewAnimation === anim.id}
-                      aria-label={`${anim.label} animation`} title={anim.label}
-                      onClick={() => onChangeAnimation(anim.id)} className="ui-card !min-h-[2.75rem]">
-                      <UiIcon name={ANIM_ICONS[anim.id]} className="w-7 h-7" />
-                    </button>
-                  ))}
                 </div>
               </div>
             )}

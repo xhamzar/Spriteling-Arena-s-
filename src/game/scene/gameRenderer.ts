@@ -20,6 +20,11 @@ import {
   updatePlushCombatRig,
   type ModularPlushRig,
 } from './plushRigBuilder';
+import {
+  BattleMotionDirector,
+  type SpecialFrame,
+  type SpecialKind,
+} from './plushMotion';
 import { createPlushTextures, type PlushTextureSet } from './plushTextures';
 import { ParticlePool, ProjectilePool } from './pools';
 import { SkillVfxManager } from './skillVfx';
@@ -88,6 +93,14 @@ export class GameRenderer {
   private dragVelocity = 0;
   private effectParticleTimer = 0;
   private previewMode: 'studio' | 'ingame' = 'studio';
+  /** Battle visual specials (roll/dash/spin/dizzy/cheer/...), visual only. */
+  private readonly motionDirector = new BattleMotionDirector();
+  private prevSimTime: number | null = null;
+  private prevSpecialProgress = new Map<string, number>();
+  /** Dev probe: freeze the studio preview at an exact animation time. */
+  private previewTimeOverride: number | null = null;
+  private studioAnimElapsed = 0;
+  private studioCuesFired = new Set<string>();
 
   private frameId = 0;
   private disposed = false;
@@ -278,6 +291,32 @@ export class GameRenderer {
 
   public setPreviewAnimation(anim: PlushAnimationState): void {
     this.previewAnimation = anim;
+    this.previewTimeOverride = null;
+    this.studioAnimElapsed = 0;
+    this.studioCuesFired.clear();
+  }
+
+  /** Dev probe: show one studio animation frozen at `seconds` into its cycle. */
+  public probeStudioAnim(anim: PlushAnimationState, seconds: number): void {
+    this.previewAnimation = anim;
+    this.previewTimeOverride = 100 + Math.max(0, seconds);
+    this.probeFrozen = true;
+    this.syncNow(); // make sure the player rig exists before pinning its clock
+    // Reset the rig's motion clock so the cycle starts exactly at neutral.
+    this.unitRigs.forEach((rig) => {
+      rig.animState.showcaseAnim = anim;
+      rig.animState.transFrom = null;
+      rig.animState.showcaseStart = 100;
+    });
+    this.syncNow();
+  }
+
+  /** Dev probe: force a battle special on the player at a given progress. */
+  public forceSpecialForProbe(kind: SpecialKind, progress: number): void {
+    const player = this.engine.getPrimaryPlayer();
+    if (player) this.motionDirector.force(player.id, kind, progress);
+    this.probeFrozen = true;
+    this.syncNow();
   }
 
   public setPreviewMode(mode: 'studio' | 'ingame'): void {
@@ -370,6 +409,7 @@ export class GameRenderer {
   };
 
   private handleCombatEvent = (event: CombatEvent): void => {
+    this.motionDirector.onEvent(event.type);
     const x = event.x ?? 0;
     const z = event.z ?? 0;
     const playerProfile = getCharacterById(this.activeSpritelingId);
@@ -638,6 +678,20 @@ export class GameRenderer {
     const time = this.engine.getSimTime();
     const phase = this.engine.getPhase();
 
+    // Specials run on simulation time in battle (2x/3x stay in sync) and
+    // on real time in reward/victory phases so celebrations still play.
+    const simDelta = this.prevSimTime === null
+      ? dt
+      : Math.min(0.1, Math.max(0, time - this.prevSimTime));
+    this.prevSimTime = time;
+    const inBattle = phase === GamePhase.BATTLE || phase === GamePhase.BOSS_BATTLE;
+    const specialFrames = this.motionDirector.update(
+      units,
+      phase,
+      inBattle ? simDelta : dt,
+    );
+    this.spawnSpecialCues(units, specialFrames);
+
     for (let i = 0; i < units.length; i++) {
       const unit = units[i];
       activeIds.add(unit.id);
@@ -665,10 +719,24 @@ export class GameRenderer {
       if (phase === GamePhase.CHARACTER_SELECT && unit.team === Team.PLAYER) {
         rig.root.position.set(0, 0, 0);
         rig.root.visible = true;
-        rig.bodyGroup.rotation.y = this.previewRotationY;
-        animatePlushShowcase(rig, this.previewAnimation, time, dt);
+        const frozen = this.previewTimeOverride !== null;
+        animatePlushShowcase(
+          rig,
+          this.previewAnimation,
+          frozen ? (this.previewTimeOverride as number) : time,
+          frozen ? 0 : dt,
+          this.previewRotationY,
+        );
+        if (!frozen) this.updateStudioMotionCues(dt);
       } else {
-        updatePlushCombatRig(rig, unit, time, this.engine.config.deathTransitionDuration);
+        updatePlushCombatRig(
+          rig,
+          unit,
+          time,
+          this.engine.config.deathTransitionDuration,
+          dt,
+          specialFrames.get(unit.id) ?? null,
+        );
       }
     }
 
@@ -679,6 +747,87 @@ export class GameRenderer {
         this.unitRigs.delete(id);
       }
     }
+  }
+
+
+  /** Dust/star cues for battle specials, at most 6 sprites per special. */
+  private spawnSpecialCues(
+    units: readonly { id: string; x: number; z: number; isBoss: boolean }[],
+    frames: Map<string, SpecialFrame>,
+  ): void {
+    if (!this.particlePool) return;
+    const byId = new Map(units.map((u) => [u.id, u]));
+    frames.forEach((frame, unitId) => {
+      const unit = byId.get(unitId);
+      if (!unit || frame.cancelFrom) return;
+      const scale = unit.isBoss ? 1.82 : 1;
+      const prev = this.prevSpecialProgress.get(unitId) ?? 0;
+      if (frame.started) {
+        if (frame.kind === 'roll' || frame.kind === 'dashslide') {
+          this.particlePool.spawnBurst(unit.x, 0.22, unit.z, 6, 0xd8c9a8, 2.2, 0.8, 3.5);
+        } else if (frame.kind === 'dizzy') {
+          this.particlePool.spawnBurst(unit.x, 1.95 * scale, unit.z, 6, 0xffd23e, 1.6, 0.75, -1.2);
+        } else if (frame.kind === 'cheer' || frame.kind === 'spin') {
+          const col = new THREE.Color(
+            getCharacterById(this.activeSpritelingId).elementColorHex,
+          ).getHex();
+          this.particlePool.spawnBurst(unit.x, 1.5 * scale, unit.z, 6, col, 2.6, 0.8, 2.0);
+        }
+      }
+      // Landing dust when a flip/roll completes its rotation.
+      if (
+        (frame.kind === 'backflip' || frame.kind === 'roll') &&
+        prev < 0.88 &&
+        frame.progress >= 0.88
+      ) {
+        this.particlePool.spawnBurst(unit.x, 0.18, unit.z, 5, 0xd8c9a8, 2.0, 0.75, 3.5);
+      }
+      this.prevSpecialProgress.set(unitId, frame.progress);
+    });
+    for (const id of [...this.prevSpecialProgress.keys()]) {
+      if (!frames.has(id)) this.prevSpecialProgress.delete(id);
+    }
+  }
+
+  /** Matching dust/star cues for the studio preview cycles. */
+  private updateStudioMotionCues(dt: number): void {
+    if (!this.particlePool) return;
+    this.studioAnimElapsed += dt;
+    const anim = this.previewAnimation;
+    const cycles: Partial<Record<PlushAnimationState, number>> = {
+      roll: 2.3, spin: 1.05, backflip: 1.35, dashslide: 1.7,
+      dizzy: 2.0, cheer: 1.45,
+    };
+    const cycle = cycles[anim];
+    if (!cycle) return;
+    const ct = this.studioAnimElapsed % cycle;
+    const lap = Math.floor(this.studioAnimElapsed / cycle);
+    const fire = (at: number, fn: () => void): void => {
+      const key = `${anim}:${lap}:${at}`;
+      if (ct >= at && !this.studioCuesFired.has(key)) {
+        this.studioCuesFired.add(key);
+        fn();
+      }
+    };
+    const fwdX = Math.sin(this.previewRotationY);
+    const fwdZ = Math.cos(this.previewRotationY);
+    if (anim === 'roll') {
+      fire(0.08, () => this.particlePool.spawnBurst(0, 0.2, 0, 5, 0xd8c9a8, 2.0, 0.75, 3.5));
+      fire(0.72, () => this.particlePool.spawnBurst(fwdX * 1.55, 0.18, fwdZ * 1.55, 5, 0xd8c9a8, 2.0, 0.75, 3.5));
+      fire(1.72, () => this.particlePool.spawnBurst(0, 0.18, 0, 5, 0xd8c9a8, 2.0, 0.75, 3.5));
+    } else if (anim === 'dashslide') {
+      fire(0.03, () => this.particlePool.spawnBurst(0, 0.2, 0, 6, 0xd8c9a8, 2.4, 0.8, 3.5));
+    } else if (anim === 'dizzy') {
+      fire(0.05, () => this.particlePool.spawnBurst(0, 2.0, 0, 6, 0xffd23e, 1.6, 0.75, -1.2));
+    } else if (anim === 'cheer' || anim === 'spin') {
+      const col = new THREE.Color(
+        getCharacterById(this.activeSpritelingId).elementColorHex,
+      ).getHex();
+      fire(0.05, () => this.particlePool.spawnBurst(0, 1.6, 0, 6, col, 2.6, 0.8, 2.0));
+    } else if (anim === 'backflip') {
+      fire(0.68, () => this.particlePool.spawnBurst(0, 0.18, 0, 5, 0xd8c9a8, 2.0, 0.75, 3.5));
+    }
+    if (this.studioCuesFired.size > 64) this.studioCuesFired.clear();
   }
 
   private updateCamera(dt: number, time: number): void {

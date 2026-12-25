@@ -24,6 +24,7 @@ import {
 } from './game/saveSystem';
 import { getSignatureSkill } from './game/data/skillData';
 import { GameRenderer } from './game/scene/gameRenderer';
+import type { SpecialKind } from './game/scene/plushMotion';
 import {
   GamePhase,
   type EquipmentSlot,
@@ -162,6 +163,52 @@ export default function App() {
       initialChar,
       savedLook[initialChar] ?? getDefaultCustomization(initialChar),
     );
+
+    // Dev probe: ?studio=1&char=ignis&costume=base&headwear=wizard_hat
+    //   &accessory=backpack&anim=roll&animt=0.35  (frozen studio frame)
+    if (params.get('studio') === '1') {
+      const charId = params.get('char') || initialChar;
+      engine.selectCharacter(charId);
+      const look = {
+        ...(savedLook[charId] ?? getDefaultCustomization(charId)),
+      } as ReturnType<typeof getDefaultCustomization>;
+      const costume = params.get('costume');
+      const headwear = params.get('headwear');
+      const accessory = params.get('accessory');
+      if (costume) look.costume = costume as typeof look.costume;
+      if (headwear) look.headwear = headwear as typeof look.headwear;
+      if (accessory) look.accessory = accessory as typeof look.accessory;
+      setCustomizationsByChar((prev) => ({ ...prev, [charId]: look }));
+      renderer.setCustomization(charId, look);
+      engine.openCharacterSelect();
+      const anim = params.get('anim') as PlushAnimationState | null;
+      if (anim) {
+        setPreviewAnimation(anim);
+        if (params.has('animt')) {
+          renderer.probeStudioAnim(anim, Number(params.get('animt')) || 0);
+        } else {
+          renderer.setPreviewAnimation(anim);
+        }
+      }
+      renderer.syncNow();
+    }
+
+    // Dev probe: ?autostart=1&simstep=6  (advance the sim, then freeze)
+    //            ?autostart=1&special=roll&specialt=0.5  (forced special)
+    if (params.get('autostart') === '1' && params.has('simstep')) {
+      const steps = Math.round(Math.max(0, Number(params.get('simstep')) || 0) * 60);
+      for (let i = 0; i < steps; i++) engine.fixedStep(1 / 60);
+      renderer.advanceVfxForProbe(0, true);
+      renderer.syncNow();
+    }
+    if (params.get('autostart') === '1' && params.get('special')) {
+      for (let i = 0; i < 30; i++) engine.fixedStep(1 / 60);
+      renderer.syncNow();
+      renderer.forceSpecialForProbe(
+        params.get('special') as SpecialKind,
+        Number(params.get('specialt')) || 0,
+      );
+    }
 
     if (params.get('autostart') === '1' && params.get('skill') === '1') {
       // Advance briefly so wave 10 Boss spawns before triggering the signature Ultimate

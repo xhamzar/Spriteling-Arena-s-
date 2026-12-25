@@ -52,7 +52,17 @@ export type PlushAnimationState =
   | 'hurt'
   | 'sleep'
   | 'dance'
-  | 'victory';
+  | 'victory'
+  | 'roll'
+  | 'spin'
+  | 'backflip'
+  | 'dashslide'
+  | 'wave'
+  | 'bow'
+  | 'sit'
+  | 'stretch'
+  | 'dizzy'
+  | 'cheer';
 
 export interface CharacterCustomization {
   costume: CostumeId;
@@ -190,6 +200,16 @@ export const PLUSH_ANIMATION_OPTIONS: Array<{ id: PlushAnimationState; label: st
   { id: 'sleep', label: 'Sleep' },
   { id: 'dance', label: 'Dance' },
   { id: 'victory', label: 'Victory' },
+  { id: 'roll', label: 'Roll' },
+  { id: 'spin', label: 'Spin' },
+  { id: 'backflip', label: 'Backflip' },
+  { id: 'dashslide', label: 'Dash Slide' },
+  { id: 'wave', label: 'Wave' },
+  { id: 'bow', label: 'Bow' },
+  { id: 'sit', label: 'Sit' },
+  { id: 'stretch', label: 'Stretch' },
+  { id: 'dizzy', label: 'Dizzy' },
+  { id: 'cheer', label: 'Cheer' },
 ];
 
 export const CUSTOMIZATION_STORAGE_KEY = 'spriteling_arena_customizations_v1';

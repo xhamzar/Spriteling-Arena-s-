@@ -8,7 +8,7 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "lint": "tsc --noEmit",
     "preview": "vite preview",
-    "test": "tsx --test src/game/combatEngine.test.ts src/game/phase2.test.ts"
+    "test": "tsx --test src/game/combatEngine.test.ts src/game/phase2.test.ts src/game/scene/plushMotion.test.ts"
   },
   "dependencies": {
     "lucide-react": "^0.546.0",
