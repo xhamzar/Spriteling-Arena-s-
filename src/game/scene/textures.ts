@@ -24,7 +24,8 @@ function mulberry32(seed: number): () => number {
 export function createArenaTextures(maxAnisotropy: number): ArenaTextureSet {
   const rand = mulberry32(4217);
 
-  // 1. Circular Carved Fantasy Stone Arena Floor (Albedo + Bump)
+  // 1. Square checker-tile arena floor (v28): large, sparse, low-contrast
+  // pastel tiles with thin straight grout — no rings, no radial pattern.
   const floorSize = 512;
   const albedoCanvas = document.createElement('canvas');
   albedoCanvas.width = floorSize;
@@ -36,120 +37,74 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextureSet {
   bumpCanvas.height = floorSize;
   const bctx = bumpCanvas.getContext('2d')!;
 
-  const cx = floorSize / 2;
-  const cy = floorSize / 2;
-
-  // Base soft cream/ivory sanctuary stone radial gradient (airy pastel fantasy)
-  const grad = actx.createRadialGradient(cx, cy, 18, cx, cy, floorSize * 0.52);
-  grad.addColorStop(0, '#efe8dc');
-  grad.addColorStop(0.46, '#dcd3c3');
-  grad.addColorStop(0.8, '#c2c8b6');
-  grad.addColorStop(1, '#8fa684');
-  actx.fillStyle = grad;
-  actx.fillRect(0, 0, floorSize, floorSize);
-
-  bctx.fillStyle = '#808080';
-  bctx.fillRect(0, 0, floorSize, floorSize);
-
-  // Concentric stone slab rings & radial masonry seams
-  const rings = [58, 118, 182, 232, 250];
-  actx.strokeStyle = 'rgba(130, 122, 108, 0.34)';
-  bctx.strokeStyle = '#484848';
-
-  rings.forEach((r, idx) => {
-    const lineW = idx === rings.length - 1 ? 5 : 3;
-    actx.lineWidth = lineW;
-    bctx.lineWidth = lineW + 1;
-    actx.beginPath();
-    actx.arc(cx, cy, r, 0, Math.PI * 2);
-    actx.stroke();
-
-    bctx.beginPath();
-    bctx.arc(cx, cy, r, 0, Math.PI * 2);
-    bctx.stroke();
-
-    // Radial block cuts
-    const cuts = idx === 0 ? 6 : idx === 1 ? 10 : idx === 2 ? 14 : 20;
-    const innerR = idx === 0 ? 18 : rings[idx - 1];
-    for (let i = 0; i < cuts; i++) {
-      const a = (i / cuts) * Math.PI * 2 + (idx % 2) * 0.25;
-      const x1 = cx + Math.cos(a) * innerR;
-      const y1 = cy + Math.sin(a) * innerR;
-      const x2 = cx + Math.cos(a) * r;
-      const y2 = cy + Math.sin(a) * r;
-
-      actx.lineWidth = 2.4;
-      actx.beginPath();
-      actx.moveTo(x1, y1);
-      actx.lineTo(x2, y2);
-      actx.stroke();
-
-      bctx.lineWidth = 3;
-      bctx.beginPath();
-      bctx.moveTo(x1, y1);
-      bctx.lineTo(x2, y2);
-      bctx.stroke();
+  const tiles = 8; // big tiles, calm pattern under the fight
+  const tile = floorSize / tiles;
+  for (let ty = 0; ty < tiles; ty++) {
+    for (let tx = 0; tx < tiles; tx++) {
+      const light = (tx + ty) % 2 === 0;
+      actx.fillStyle = light ? '#eae3d3' : '#ddd4bf';
+      actx.fillRect(tx * tile, ty * tile, tile, tile);
+      bctx.fillStyle = light ? '#8a8a8a' : '#7c7c7c';
+      bctx.fillRect(tx * tile, ty * tile, tile, tile);
+      // Sparse small diamond inlay at some tile centres.
+      if ((tx * 3 + ty * 5) % 7 === 0) {
+        const cxp = tx * tile + tile / 2;
+        const cyp = ty * tile + tile / 2;
+        actx.fillStyle = 'rgba(27, 58, 102, 0.16)';
+        actx.beginPath();
+        actx.moveTo(cxp, cyp - 9);
+        actx.lineTo(cxp + 9, cyp);
+        actx.lineTo(cxp, cyp + 9);
+        actx.lineTo(cxp - 9, cyp);
+        actx.closePath();
+        actx.fill();
+      }
     }
-  });
-
-  // Subtle carved golden-bronze sun emblem in center
-  actx.strokeStyle = 'rgba(204, 152, 66, 0.62)';
-  actx.lineWidth = 3;
-  actx.beginPath();
-  actx.arc(cx, cy, 52, 0, Math.PI * 2);
-  actx.stroke();
-
-  actx.beginPath();
-  actx.arc(cx, cy, 118, 0, Math.PI * 2);
-  actx.stroke();
-
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    actx.beginPath();
-    actx.moveTo(cx + Math.cos(a) * 20, cy + Math.sin(a) * 20);
-    actx.lineTo(cx + Math.cos(a) * 50, cy + Math.sin(a) * 50);
-    actx.stroke();
   }
 
-  // Subtle organic stone speckling & soft sage moss patches near rim
-  for (let i = 0; i < 2000; i++) {
+  // Thin straight grout lines.
+  actx.strokeStyle = 'rgba(90, 96, 110, 0.35)';
+  actx.lineWidth = 2;
+  bctx.strokeStyle = '#3f3f3f';
+  bctx.lineWidth = 3;
+  for (let i = 0; i <= tiles; i++) {
+    const p = i * tile;
+    actx.beginPath(); actx.moveTo(p, 0); actx.lineTo(p, floorSize); actx.stroke();
+    actx.beginPath(); actx.moveTo(0, p); actx.lineTo(floorSize, p); actx.stroke();
+    bctx.beginPath(); bctx.moveTo(p, 0); bctx.lineTo(p, floorSize); bctx.stroke();
+    bctx.beginPath(); bctx.moveTo(0, p); bctx.lineTo(floorSize, p); bctx.stroke();
+  }
+
+  // Faint square border inlay near the rim.
+  actx.strokeStyle = 'rgba(27, 58, 102, 0.28)';
+  actx.lineWidth = 5;
+  actx.strokeRect(tile * 0.5, tile * 0.5, floorSize - tile, floorSize - tile);
+  actx.strokeStyle = 'rgba(222, 182, 102, 0.4)';
+  actx.lineWidth = 2;
+  actx.strokeRect(tile * 0.5 + 8, tile * 0.5 + 8, floorSize - tile - 16, floorSize - tile - 16);
+
+  // Light stone speckling (square flecks, kept subtle).
+  for (let i = 0; i < 1400; i++) {
     const px = rand() * floorSize;
     const py = rand() * floorSize;
-    const d = Math.hypot(px - cx, py - cy);
-    const sz = 1 + rand() * 3.5;
+    const sz = 1 + rand() * 3;
     const bright = rand() > 0.45;
     actx.fillStyle = bright
-      ? `rgba(255, 252, 245, ${0.06 + rand() * 0.1})`
-      : `rgba(148, 140, 124, ${0.05 + rand() * 0.08})`;
+      ? `rgba(255, 252, 245, ${0.05 + rand() * 0.08})`
+      : `rgba(148, 140, 124, ${0.04 + rand() * 0.06})`;
     actx.fillRect(px, py, sz, sz);
-
-    bctx.fillStyle = bright ? 'rgba(180,180,180,0.14)' : 'rgba(85,85,85,0.14)';
-    bctx.fillRect(px, py, sz, sz);
-
-    if (d > 192 && rand() > 0.84) {
-      actx.fillStyle = `rgba(128, 178, 112, ${0.18 + rand() * 0.18})`;
-      actx.beginPath();
-      actx.arc(px, py, 3 + rand() * 7, 0, Math.PI * 2);
-      actx.fill();
-    }
-  }
-
-  // Soft gold filigree dashes around outer ring
-  actx.strokeStyle = 'rgba(222, 182, 102, 0.42)';
-  actx.lineWidth = 2;
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    actx.beginPath();
-    actx.arc(cx, cy, 172, a, a + 0.11);
-    actx.stroke();
   }
 
   const floorAlbedo = new THREE.CanvasTexture(albedoCanvas);
   floorAlbedo.colorSpace = THREE.SRGBColorSpace;
+  floorAlbedo.repeat.set(1 / 1.13, 1);
+  floorAlbedo.offset.set((1 - 1 / 1.13) / 2, 0);
   floorAlbedo.anisotropy = Math.min(8, maxAnisotropy);
 
   const floorBump = new THREE.CanvasTexture(bumpCanvas);
   floorBump.colorSpace = THREE.NoColorSpace;
+  floorBump.repeat.set(1 / 1.13, 1);
+  floorBump.offset.set((1 - 1 / 1.13) / 2, 0);
   floorBump.anisotropy = Math.min(4, maxAnisotropy);
 
   // 2. Soft Pastel Meadow Grass Texture with dappled sunlight & clover flecks
@@ -167,9 +122,11 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextureSet {
       rand() > 0.48
         ? `rgba(148, 206, 126, ${0.26 + rand() * 0.2})`
         : `rgba(92, 152, 86, ${0.2 + rand() * 0.18})`;
-    gctx.beginPath();
-    gctx.arc(x, y, r, 0, Math.PI * 2);
-    gctx.fill();
+    gctx.save();
+    gctx.translate(x, y);
+    gctx.rotate(rand() * Math.PI);
+    gctx.fillRect(-r / 2, -r / 2, r, r * 0.72);
+    gctx.restore();
   }
   const grassAlbedo = new THREE.CanvasTexture(grassCanvas);
   grassAlbedo.colorSpace = THREE.SRGBColorSpace;

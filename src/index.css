@@ -616,10 +616,12 @@ button.ui-card:active { transform: scale(0.98); }
 .menu-backdrop {
   position: absolute;
   inset: 0;
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
-  opacity: 0.92;
+  /* v28: angular faceted backdrop — no round island/blob artwork */
+  background:
+    linear-gradient(115deg, rgba(43, 94, 167, 0.5) 0 18%, transparent 18% 42%, rgba(27, 58, 102, 0.55) 42% 63%, transparent 63%),
+    linear-gradient(245deg, rgba(96, 165, 250, 0.34) 0 14%, transparent 14% 38%, rgba(18, 41, 77, 0.6) 38% 58%, transparent 58%),
+    linear-gradient(160deg, #1d4476, #0b2145 55%, #07162e);
+  opacity: 0.95;
   -webkit-mask-image: radial-gradient(ellipse 64% 56% at 50% 46%, transparent 54%, #000 86%);
   mask-image: radial-gradient(ellipse 64% 56% at 50% 46%, transparent 54%, #000 86%);
 }

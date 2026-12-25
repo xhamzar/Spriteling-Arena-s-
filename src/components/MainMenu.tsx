@@ -122,7 +122,6 @@ export function MainMenu({
       <div
         className="menu-backdrop"
         aria-hidden="true"
-        style={{ backgroundImage: 'url(assets/menu-backdrop.webp)' }}
       />
       <div className="menu-col">
         <header className="menu-panel menu-header">
