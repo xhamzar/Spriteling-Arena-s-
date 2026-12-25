@@ -2256,7 +2256,7 @@ function addEnemyFace(
   opts: {
     eyeY: number; eyeZ: number; eyeX: number; eyeR: number;
     eyeRole: EnemyRole; browTilt: number; browY?: number;
-    lidRole?: EnemyRole; pupil?: boolean; catchlight?: boolean;
+    lidRole?: EnemyRole; pupil?: boolean; catchlight?: boolean; socket?: boolean;
     mouth: GeoSpec[]; mouthRole?: EnemyRole; fangs?: GeoSpec[];
   },
 ): void {
@@ -2264,6 +2264,11 @@ function addEnemyFace(
   const dark: GeoSpec[] = [];
   const white: GeoSpec[] = [];
   for (const s of [-1, 1]) {
+    // Dark socket disc behind the eye: at battle distance the eye reads
+    // as a bright dot inside a dark ring instead of melting into fur.
+    if (opts.socket) {
+      dark.push(sph(s * opts.eyeX, opts.eyeY, opts.eyeZ - 0.02, opts.eyeR * 1.34, opts.eyeR * 1.52, opts.eyeR * 0.42));
+    }
     eyes.push(sph(s * opts.eyeX, opts.eyeY, opts.eyeZ, opts.eyeR, opts.eyeR * 1.18, opts.eyeR * 0.55));
     if (opts.pupil) {
       dark.push(sph(s * opts.eyeX, opts.eyeY, opts.eyeZ + opts.eyeR * 0.42, opts.eyeR * 0.42, opts.eyeR * 0.55, opts.eyeR * 0.3));
@@ -2273,8 +2278,8 @@ function addEnemyFace(
     }
     // Angled enemy brow, sloping down toward the nose.
     dark.push(capsule(
-      s * opts.eyeX, (opts.browY ?? opts.eyeY + opts.eyeR * 1.55), opts.eyeZ + 0.02,
-      0.02, 0.13, 0, 0, Math.PI / 2 + s * opts.browTilt,
+      s * opts.eyeX, (opts.browY ?? opts.eyeY + opts.eyeR * 1.62), opts.eyeZ + 0.02,
+      0.034, 0.19, 0, 0, Math.PI / 2 + s * opts.browTilt,
     ));
   }
   c.add('eyes', opts.eyeRole, eyes);
@@ -2294,35 +2299,40 @@ function buildShadowling(c: EnemyCollector): void {
   c.add('torso', 'dark', [...stitches(0, 0.42, 0.43, 0.24, 0.29)]);
   // Bright back spikes break the top outline from the high battle camera.
   c.add('torso', 'accent', [
-    cone(0, 1.02, -0.28, 0.14, 0.46, -0.55),
-    cone(0, 0.80, -0.40, 0.13, 0.40, -0.8),
-    cone(0, 0.56, -0.45, 0.11, 0.34, -1.05),
+    cone(0, 1.08, -0.28, 0.19, 0.64, -0.55),
+    cone(0, 0.84, -0.42, 0.17, 0.56, -0.8),
+    cone(0, 0.58, -0.48, 0.15, 0.46, -1.05),
   ]);
-  c.add('torso', 'cream', [sph(0, 0.42, 0.30, 0.30, 0.36, 0.17, 0.15)]);
+  // Oversized cream belly + face mask: the pale front breaks the purple
+  // mass in two from any angle the camera can see the face.
+  c.add('torso', 'cream', [
+    sph(0, 0.42, 0.30, 0.35, 0.41, 0.20, 0.15),
+    sph(0, 0.84, 0.27, 0.31, 0.27, 0.15),
+  ]);
   addEnemyFace(c, {
-    eyeY: 0.85, eyeZ: 0.43, eyeX: 0.17, eyeR: 0.11, eyeRole: 'glow',
-    browTilt: -0.55, pupil: true,
-    mouth: [tube([[-0.12, 0.70, 0.47], [-0.06, 0.64, 0.49], [0, 0.70, 0.50], [0.06, 0.64, 0.49], [0.12, 0.70, 0.47]], 0.017)],
-    fangs: [cone(-0.08, 0.60, 0.48, 0.045, 0.18, Math.PI), cone(0.08, 0.60, 0.48, 0.045, 0.18, Math.PI)],
+    eyeY: 0.87, eyeZ: 0.44, eyeX: 0.185, eyeR: 0.15, eyeRole: 'glow',
+    browTilt: -0.55, pupil: true, socket: true,
+    mouth: [tube([[-0.14, 0.68, 0.48], [-0.07, 0.61, 0.50], [0, 0.68, 0.51], [0.07, 0.61, 0.50], [0.14, 0.68, 0.48]], 0.026)],
+    fangs: [cone(-0.095, 0.56, 0.49, 0.065, 0.28, Math.PI), cone(0.095, 0.56, 0.49, 0.065, 0.28, Math.PI)],
   });
   // Tall upright ears (swept-back ones hid behind the body from above).
   for (const s of [-1, 1]) {
-    c.add('ears', 'body', [cone(s * 0.27, 0.26, -0.04, 0.17, 0.72, -0.28, 0, s * -0.30)]);
-    c.add('ears', 'accent', [cone(s * 0.255, 0.18, 0.05, 0.09, 0.42, -0.28, 0, s * -0.30, 0.55)]);
+    c.add('ears', 'body', [cone(s * 0.31, 0.36, -0.04, 0.22, 0.96, -0.28, 0, s * -0.32)]);
+    c.add('ears', 'accent', [cone(s * 0.29, 0.26, 0.06, 0.14, 0.62, -0.28, 0, s * -0.32, 0.55)]);
   }
   // Long arms, cream paws, three oversized white claws each.
   for (const s of [-1, 1]) {
     const slot = s < 0 ? 'armL' : 'armR';
-    c.add(slot, 'body', [capsule(s * 0.11, -0.22, 0.02, 0.115, 0.44, 0, 0, s * 0.26)]);
-    c.add(slot, 'cream', [sph(s * 0.21, -0.48, 0.08, 0.18, 0.16, 0.18)]);
-    c.add(slot, 'white', [-0.11, 0, 0.11].map((dx) =>
-      cone(s * 0.21 + dx, -0.58, 0.24, 0.06, 0.32, 1.85, 0, dx * 2.2)));
+    c.add(slot, 'body', [capsule(s * 0.12, -0.22, 0.02, 0.145, 0.48, 0, 0, s * 0.28)]);
+    c.add(slot, 'cream', [sph(s * 0.23, -0.50, 0.08, 0.23, 0.20, 0.23)]);
+    c.add(slot, 'white', [-0.15, 0, 0.15].map((dx) =>
+      cone(s * 0.23 + dx, -0.62, 0.28, 0.09, 0.50, 1.85, 0, dx * 2.4)));
     c.add(s < 0 ? 'legL' : 'legR', 'dark', [sph(0, -0.07, 0.09, 0.17, 0.10, 0.27)]);
   }
   // Tail arched up so the arrow tip shows above the back.
   c.add('tail', 'dark', [cone(0, 0.22, -0.22, 0.09, 0.66, -0.72)]);
-  c.part('tailTip', 'tail', [0, 0.48, -0.42], 'accent', [
-    cone(0, 0, 0, 0.15, 0.34, -0.72, 0, 0, 0.4),
+  c.part('tailTip', 'tail', [0, 0.52, -0.44], 'accent', [
+    cone(0, 0, 0, 0.21, 0.48, -0.72, 0, 0, 0.4),
   ]);
 }
 
@@ -2332,20 +2342,24 @@ function buildGloomWisp(c: EnemyCollector): void {
     sph(0, 0.94, 0, 0.40, 0.47, 0.37),
     sph(0, 0.60, -0.02, 0.30, 0.34, 0.28),
   ]);
-  c.add('torso', 'cream', [sph(0, 0.74, 0.31, 0.20, 0.25, 0.12)]);
-  c.add('torso', 'glow', [torus(0, 0.74, 0.42, 0.10, 0.022, 0, 0, 0.6, 4.4)]);
-  // Hood with brim and glowing tip.
-  c.add('headwear', 'dark', [cone(0, 0.30, -0.16, 0.46, 0.78, -0.30)]);
-  c.add('headwear', 'accent', [torus(0, -0.01, -0.01, 0.35, 0.085, 1.28)]);
-  c.part('hoodTip', 'headwear', [0, 0.72, -0.32], 'glow', [octa(0, 0, 0, 0.11, 0.16)]);
+  c.add('torso', 'cream', [
+    sph(0, 0.72, 0.31, 0.25, 0.31, 0.15),
+    sph(0, 1.07, 0.26, 0.28, 0.25, 0.14),
+  ]);
+  c.add('torso', 'glow', [torus(0, 0.72, 0.45, 0.13, 0.034, 0, 0, 0.6, 4.4)]);
+  // Hood with an oversized bright brim ring and glowing tip: from the
+  // high battle camera the brim + tip are the silhouette, not the cone.
+  c.add('headwear', 'dark', [cone(0, 0.34, -0.18, 0.50, 0.92, -0.32)]);
+  c.add('headwear', 'accent', [torus(0, -0.02, -0.01, 0.47, 0.14, 1.28)]);
+  c.part('hoodTip', 'headwear', [0, 0.82, -0.36], 'glow', [octa(0, 0, 0, 0.17, 0.26)]);
   addEnemyFace(c, {
-    eyeY: 1.09, eyeZ: 0.36, eyeX: 0.16, eyeR: 0.115, eyeRole: 'glow',
-    browTilt: -0.4,
-    mouth: [torus(0, 0.94, 0.415, 0.052, 0.019)],
+    eyeY: 1.10, eyeZ: 0.38, eyeX: 0.17, eyeR: 0.155, eyeRole: 'glow',
+    browTilt: -0.4, socket: true,
+    mouth: [torus(0, 0.92, 0.43, 0.07, 0.03)],
   });
   // Side fins.
   for (const s of [-1, 1]) {
-    c.add('ears', 'accent', [cone(s * 0.47, 0.04, -0.02, 0.20, 0.48, 0, 0, s * -1.05, 0.42)]);
+    c.add('ears', 'accent', [cone(s * 0.56, 0.06, -0.02, 0.27, 0.70, 0, 0, s * -1.05, 0.42)]);
     const slot = s < 0 ? 'armL' : 'armR';
     c.add(slot, 'body', [
       capsule(s * 0.07, -0.13, 0.10, 0.085, 0.26, -0.5, 0, s * 0.45),
@@ -2353,16 +2367,16 @@ function buildGloomWisp(c: EnemyCollector): void {
     ]);
   }
   // Energy orb held in front, ringed; grows while casting.
-  c.part('orb', 'accessory', [0, 0.68, 0.56], 'glow', [sph(0, 0, 0, 0.23, 0.23, 0.23)]);
-  c.part('orb', 'accessory', [0, 0.68, 0.56], 'accent', [
-    torus(0, 0, 0, 0.32, 0.032, 1.15, 0, 0.35),
-    octa(0.27, 0.13, 0, 0.07, 0.10),
+  c.part('orb', 'accessory', [0, 0.66, 0.64], 'glow', [sph(0, 0, 0, 0.34, 0.34, 0.34)]);
+  c.part('orb', 'accessory', [0, 0.66, 0.64], 'accent', [
+    torus(0, 0, 0, 0.46, 0.055, 1.15, 0, 0.35),
+    octa(0.38, 0.18, 0, 0.10, 0.15),
   ]);
   // Wavy translucent flame tail.
   c.add('tail', 'ghost', [
-    cone(0, -0.24, -0.04, 0.26, 0.58, Math.PI + 0.18),
-    cone(-0.19, -0.16, -0.08, 0.17, 0.44, Math.PI + 0.42, 0, 0.3),
-    cone(0.19, -0.16, -0.08, 0.17, 0.44, Math.PI + 0.42, 0, -0.3),
+    cone(0, -0.30, -0.04, 0.35, 0.82, Math.PI + 0.18),
+    cone(-0.26, -0.20, -0.08, 0.23, 0.62, Math.PI + 0.42, 0, 0.3),
+    cone(0.26, -0.20, -0.08, 0.23, 0.62, Math.PI + 0.42, 0, -0.3),
   ]);
 }
 
@@ -2372,48 +2386,50 @@ function buildBramblePuff(c: EnemyCollector): void {
     sph(0, 0.56, 0, 0.64, 0.52, 0.54),
     sph(0, 0.80, -0.04, 0.52, 0.40, 0.46),
   ]);
-  c.add('torso', 'cream', [sph(0, 0.41, 0.43, 0.36, 0.30, 0.17)]);
+  c.add('torso', 'cream', [sph(0, 0.41, 0.43, 0.43, 0.36, 0.20)]);
   c.add('torso', 'extra', [
-    torus(0, 0.41, 0.585, 0.08, 0.018, 0, 0, 0.4, 5.2),
-    torus(0, 0.41, 0.575, 0.15, 0.018, 0, 0, 2.2, 5.2),
-    torus(0, 0.41, 0.555, 0.22, 0.018, 0, 0, 4.0, 5.2),
-    sph(-0.57, 0.77, 0, 0.27, 0.24, 0.28),
-    sph(0.57, 0.77, 0, 0.27, 0.24, 0.28),
+    torus(0, 0.41, 0.61, 0.10, 0.032, 0, 0, 0.4, 5.2),
+    torus(0, 0.41, 0.60, 0.19, 0.032, 0, 0, 2.2, 5.2),
+    torus(0, 0.41, 0.58, 0.28, 0.032, 0, 0, 4.0, 5.2),
+    sph(-0.63, 0.79, 0, 0.34, 0.30, 0.35),
+    sph(0.63, 0.79, 0, 0.34, 0.30, 0.35),
   ]);
   const thorns: GeoSpec[] = [];
   for (const s of [-1, 1]) {
     thorns.push(
-      cone(s * 0.64, 1.08, -0.05, 0.11, 0.42, -0.25, 0, s * -0.35),
-      cone(s * 0.80, 0.90, 0.10, 0.095, 0.36, 0.2, 0, s * -0.8),
-      cone(s * 0.50, 1.10, 0.16, 0.09, 0.34, 0.35, 0, s * -0.15),
+      cone(s * 0.68, 1.16, -0.05, 0.16, 0.64, -0.25, 0, s * -0.35),
+      cone(s * 0.88, 0.94, 0.10, 0.14, 0.54, 0.2, 0, s * -0.8),
+      cone(s * 0.52, 1.18, 0.16, 0.13, 0.52, 0.35, 0, s * -0.15),
+      cone(s * 0.63, 1.22, -0.02, 0.15, 0.58, -0.15, 0, s * -0.2),
     );
   }
   thorns.push(
-    cone(0, 1.24, -0.28, 0.115, 0.44, -0.5),
-    cone(-0.26, 1.14, -0.36, 0.10, 0.38, -0.65, 0, 0.25),
-    cone(0.26, 1.14, -0.36, 0.10, 0.38, -0.65, 0, -0.25),
+    cone(0, 1.34, -0.28, 0.17, 0.66, -0.5),
+    cone(-0.28, 1.24, -0.36, 0.15, 0.58, -0.65, 0, 0.25),
+    cone(0.28, 1.24, -0.36, 0.15, 0.58, -0.65, 0, -0.25),
   );
   // Cream thorns: dark ones vanished against the green dome from above.
   c.add('torso', 'cream', thorns);
   addEnemyFace(c, {
-    eyeY: 0.91, eyeZ: 0.52, eyeX: 0.20, eyeR: 0.10, eyeRole: 'dark',
-    browTilt: -0.62, lidRole: 'body', catchlight: true,
-    mouth: [tube([[-0.11, 0.75, 0.60], [0, 0.80, 0.62], [0.11, 0.75, 0.60]], 0.019)],
-    fangs: [cone(0.09, 0.81, 0.59, 0.032, 0.13)],
+    // White eyes with pupils: dark eyes + green lids vanished into the dome.
+    eyeY: 0.93, eyeZ: 0.54, eyeX: 0.22, eyeR: 0.14, eyeRole: 'white',
+    browTilt: -0.62, pupil: true, socket: true, catchlight: true,
+    mouth: [tube([[-0.14, 0.73, 0.62], [0, 0.79, 0.65], [0.14, 0.73, 0.62]], 0.03)],
+    fangs: [cone(0.11, 0.84, 0.61, 0.05, 0.20)],
   });
   // Leaf cap sprout.
   c.add('ears', 'accent', [
-    cone(0, 0.27, 0, 0.21, 0.58, -0.15, 0, 0, 0.38),
-    cone(-0.23, 0.17, -0.03, 0.17, 0.46, -0.1, 0, 0.65, 0.38),
-    cone(0.23, 0.17, -0.03, 0.17, 0.46, -0.1, 0, -0.65, 0.38),
+    cone(0, 0.36, 0, 0.28, 0.82, -0.15, 0, 0, 0.38),
+    cone(-0.30, 0.22, -0.03, 0.23, 0.64, -0.1, 0, 0.65, 0.38),
+    cone(0.30, 0.22, -0.03, 0.23, 0.64, -0.1, 0, -0.65, 0.38),
   ]);
   c.add('ears', 'extra', [capsule(0, 0.0, 0, 0.035, 0.14)]);
   for (const s of [-1, 1]) {
     const slot = s < 0 ? 'armL' : 'armR';
-    c.add(slot, 'body', [capsule(s * 0.13, -0.20, 0, 0.19, 0.42, 0, 0, s * 0.18)]);
-    c.add(slot, 'extra', [sph(s * 0.23, -0.48, 0.06, 0.24, 0.22, 0.24)]);
-    c.add(slot, 'cream', [-0.12, 0, 0.12].map((dx) =>
-      cone(s * 0.23 + dx, -0.62, 0.18, 0.06, 0.22, 2.2, 0, dx * 1.6)));
+    c.add(slot, 'body', [capsule(s * 0.14, -0.20, 0, 0.23, 0.46, 0, 0, s * 0.18)]);
+    c.add(slot, 'extra', [sph(s * 0.26, -0.50, 0.06, 0.30, 0.27, 0.30)]);
+    c.add(slot, 'cream', [-0.16, 0, 0.16].map((dx) =>
+      cone(s * 0.26 + dx, -0.68, 0.22, 0.085, 0.34, 2.2, 0, dx * 1.6)));
     c.add(s < 0 ? 'legL' : 'legR', 'extra', [
       cyl(0, -0.05, 0, 0.155, 0.175, 0.30),
       sph(0, -0.15, 0.06, 0.20, 0.095, 0.25),
@@ -2430,34 +2446,34 @@ function buildEclipseNoble(c: EnemyCollector): void {
     sph(0, 0.94, 0, 0.345, 0.37, 0.31),
   ]);
   c.add('torso', 'gold', [
-    torus(0, 0.09, 0, 0.455, 0.035, Math.PI / 2),
-    torus(0, 0.90, 0.345, 0.135, 0.036, 0, 0, 2.35, 4.3),
+    torus(0, 0.09, 0, 0.49, 0.06, Math.PI / 2),
+    torus(0, 0.90, 0.36, 0.19, 0.055, 0, 0, 2.35, 4.3),
   ]);
-  c.add('torso', 'cream', [sph(0, 0.90, 0.21, 0.26, 0.33, 0.15)]);
-  c.add('torso', 'extra', [sph(0, 1.35, 0.02, 0.30, 0.315, 0.285)]);
+  c.add('torso', 'cream', [sph(0, 0.90, 0.21, 0.31, 0.39, 0.18)]);
+  c.add('torso', 'extra', [sph(0, 1.37, 0.02, 0.36, 0.38, 0.34)]);
   // Eclipse mark on the forehead.
   c.add('torso', 'gold', [torus(0, 1.55, 0.26, 0.072, 0.016)]);
   c.add('torso', 'dark', [sph(0, 1.55, 0.265, 0.056, 0.056, 0.03)]);
   addEnemyFace(c, {
-    eyeY: 1.37, eyeZ: 0.29, eyeX: 0.13, eyeR: 0.09, eyeRole: 'dark',
-    browTilt: -0.28, lidRole: 'extra', catchlight: true,
-    mouth: [tube([[-0.07, 1.21, 0.32], [0.01, 1.18, 0.335], [0.09, 1.23, 0.32]], 0.016)],
-    fangs: [cone(0.06, 1.15, 0.32, 0.024, 0.09, Math.PI)],
+    eyeY: 1.40, eyeZ: 0.34, eyeX: 0.155, eyeR: 0.125, eyeRole: 'dark',
+    browTilt: -0.28, catchlight: true,
+    mouth: [tube([[-0.09, 1.22, 0.37], [0.01, 1.18, 0.39], [0.11, 1.24, 0.37]], 0.026)],
+    fangs: [cone(0.075, 1.14, 0.37, 0.04, 0.15, Math.PI)],
   });
   // High collar (animated: flares on windup, folds when hurt).
-  c.part('collar', 'back', [0, 1.10, -0.20], 'body', [[new THREE.CylinderGeometry(0.68, 0.34, 0.58, 18), 0, 0.08, 0, -0.34, 0, 0, 1, 1, 0.60]]);
-  c.part('collar', 'back', [0, 1.10, -0.20], 'gold', [[new THREE.TorusGeometry(0.67, 0.045, 10, 30), 0, 0.37, -0.10, Math.PI / 2 - 0.34, 0, 0, 1, 0.60, 1]]);
+  c.part('collar', 'back', [0, 1.10, -0.22], 'body', [[new THREE.CylinderGeometry(0.92, 0.44, 0.76, 18), 0, 0.10, 0, -0.34, 0, 0, 1, 1, 0.60]]);
+  c.part('collar', 'back', [0, 1.10, -0.22], 'gold', [[new THREE.TorusGeometry(0.91, 0.07, 10, 30), 0, 0.48, -0.13, Math.PI / 2 - 0.34, 0, 0, 1, 0.60, 1]]);
   // Split swallowtail cape with gold edge.
-  c.part('cape', 'tail', [0, 0.98, -0.30], 'body', [
-    cone(-0.30, -0.42, -0.04, 0.36, 1.05, Math.PI + 0.14, 0, 0.18, 0.30),
-    cone(0.30, -0.42, -0.04, 0.36, 1.05, Math.PI + 0.14, 0, -0.18, 0.30),
+  c.part('cape', 'tail', [0, 0.98, -0.32], 'body', [
+    cone(-0.36, -0.46, -0.04, 0.47, 1.24, Math.PI + 0.14, 0, 0.20, 0.30),
+    cone(0.36, -0.46, -0.04, 0.47, 1.24, Math.PI + 0.14, 0, -0.20, 0.30),
   ]);
-  c.part('cape', 'tail', [0, 0.98, -0.30], 'gold', [
-    cone(-0.33, -0.58, -0.075, 0.27, 0.72, Math.PI + 0.14, 0, 0.18, 0.22),
-    cone(0.33, -0.58, -0.075, 0.27, 0.72, Math.PI + 0.14, 0, -0.18, 0.22),
+  c.part('cape', 'tail', [0, 0.98, -0.32], 'accent', [
+    cone(-0.40, -0.66, -0.08, 0.34, 0.88, Math.PI + 0.14, 0, 0.20, 0.22),
+    cone(0.40, -0.66, -0.08, 0.34, 0.88, Math.PI + 0.14, 0, -0.20, 0.22),
   ]);
   for (const s of [-1, 1]) {
-    c.add('ears', 'extra', [cone(s * 0.27, 0.09, -0.02, 0.11, 0.48, -0.12, 0, s * -0.20)]);
+    c.add('ears', 'extra', [cone(s * 0.33, 0.12, -0.02, 0.15, 0.64, -0.12, 0, s * -0.22)]);
     const slot = s < 0 ? 'armL' : 'armR';
     c.add(slot, 'body', [capsule(s * 0.07, -0.20, 0.02, 0.09, 0.36, 0, 0, s * 0.22)]);
     c.add(slot, 'cream', [sph(s * 0.14, -0.43, 0.06, 0.10, 0.095, 0.10)]);
@@ -2466,22 +2482,22 @@ function buildEclipseNoble(c: EnemyCollector): void {
   }
   // Plush rapier in the right paw.
   c.part('weapon', 'armR', [0.15, -0.44, 0.08], 'gold', [
-    torus(0, -0.04, 0.02, 0.11, 0.032, 1.1),
-    cyl(0, 0.05, -0.03, 0.04, 0.04, 0.18, 0.5),
+    torus(0, -0.04, 0.02, 0.16, 0.05, 1.1),
+    cyl(0, 0.06, -0.03, 0.055, 0.055, 0.22, 0.5),
   ]);
   c.part('weapon', 'armR', [0.15, -0.44, 0.08], 'white', [
-    cyl(0, -0.38, 0.13, 0.026, 0.032, 0.70, 0.42),
-    cone(0, -0.78, 0.28, 0.05, 0.20, Math.PI - 0.42),
+    cyl(0, -0.48, 0.16, 0.045, 0.055, 0.95, 0.42),
+    cone(0, -1.00, 0.36, 0.085, 0.30, Math.PI - 0.42),
   ]);
   // Small tilted crown + tilted eclipse halo.
-  c.part('crown', 'headwear', [0.11, 0.12, 0], 'gold', [
-    cyl(0, 0, 0, 0.17, 0.145, 0.14),
-    cone(-0.11, 0.14, 0, 0.06, 0.20),
-    cone(0.11, 0.14, 0, 0.06, 0.20),
-    cone(0, 0.16, -0.10, 0.06, 0.21),
+  c.part('crown', 'headwear', [0.13, 0.16, 0], 'gold', [
+    cyl(0, 0, 0, 0.24, 0.20, 0.19),
+    cone(-0.15, 0.20, 0, 0.09, 0.32),
+    cone(0.15, 0.20, 0, 0.09, 0.32),
+    cone(0, 0.23, -0.14, 0.09, 0.34),
   ]);
-  c.part('halo', 'headwear', [0, 0.42, -0.06], 'gold', [torus(0, 0, 0, 0.43, 0.04, 1.18, 0, 0.22)]);
-  c.part('halo', 'headwear', [0, 0.42, -0.06], 'dark', [sph(0.06, 0.02, 0.01, 0.20, 0.20, 0.055, 1.18, 0, 0.22)]);
+  c.part('halo', 'headwear', [0, 0.52, -0.06], 'gold', [torus(0, 0, 0, 0.58, 0.065, 1.18, 0, 0.22)]);
+  c.part('halo', 'headwear', [0, 0.52, -0.06], 'dark', [sph(0.08, 0.02, 0.01, 0.27, 0.27, 0.07, 1.18, 0, 0.22)]);
 }
 
 function buildKingUmbra(c: EnemyCollector): void {
@@ -2501,7 +2517,7 @@ function buildKingUmbra(c: EnemyCollector): void {
   ]);
   // Fur collar with ermine spots.
   c.part('collar', 'torso', [0, 0.94, 0.0], 'cream', [
-    [new THREE.TorusGeometry(0.54, 0.20, 14, 30), 0, 0, 0, Math.PI / 2, 0, 0, 1, 1, 0.92],
+    [new THREE.TorusGeometry(0.58, 0.27, 14, 30), 0, 0, 0, Math.PI / 2, 0, 0, 1, 1, 0.92],
   ]);
   c.part('collar', 'torso', [0, 0.94, 0.0], 'dark', [
     sph(-0.30, 0.10, 0.44, 0.055, 0.075, 0.04),
@@ -2510,13 +2526,13 @@ function buildKingUmbra(c: EnemyCollector): void {
   ]);
   // Shadow beard under the grin.
   c.part('beard', 'torso', [0, 0.76, 0.56], 'dark', [
-    cone(0, -0.26, 0.02, 0.37, 0.66, Math.PI - 0.22, 0, 0, 0.55),
-    cone(-0.25, -0.15, -0.02, 0.21, 0.50, Math.PI - 0.15, 0, 0.28, 0.5),
-    cone(0.25, -0.15, -0.02, 0.21, 0.50, Math.PI - 0.15, 0, -0.28, 0.5),
+    cone(0, -0.30, 0.02, 0.45, 0.80, Math.PI - 0.22, 0, 0, 0.55),
+    cone(-0.30, -0.17, -0.02, 0.26, 0.60, Math.PI - 0.15, 0, 0.28, 0.5),
+    cone(0.30, -0.17, -0.02, 0.26, 0.60, Math.PI - 0.15, 0, -0.28, 0.5),
   ]);
   addEnemyFace(c, {
-    eyeY: 1.15, eyeZ: 0.52, eyeX: 0.20, eyeR: 0.11, eyeRole: 'glow',
-    browTilt: -0.5, pupil: true, browY: 1.30,
+    eyeY: 1.16, eyeZ: 0.54, eyeX: 0.22, eyeR: 0.145, eyeRole: 'glow',
+    browTilt: -0.5, pupil: true, socket: true, browY: 1.34,
     mouth: [tube([[-0.14, 1.01, 0.58], [0, 0.95, 0.61], [0.14, 1.01, 0.58]], 0.021)],
     fangs: [
       cone(-0.10, 0.94, 0.58, 0.034, 0.13, Math.PI),
@@ -2527,8 +2543,8 @@ function buildKingUmbra(c: EnemyCollector): void {
   });
   // Armored shoulders, big arms, blunt claws.
   for (const s of [-1, 1]) {
-    c.add('torso', 'extra', [sph(s * 0.58, 0.94, 0, 0.28, 0.245, 0.29)]);
-    c.add('torso', 'gold', [torus(s * 0.58, 0.94, 0, 0.27, 0.035, 0, 0, s * 0.5, 3.6)]);
+    c.add('torso', 'extra', [sph(s * 0.62, 0.96, 0, 0.35, 0.31, 0.36)]);
+    c.add('torso', 'gold', [torus(s * 0.62, 0.96, 0, 0.34, 0.055, 0, 0, s * 0.5, 3.6)]);
     const slot = s < 0 ? 'armL' : 'armR';
     c.add(slot, 'body', [
       capsule(s * 0.10, -0.24, 0, 0.165, 0.44, 0, 0, s * 0.20),
@@ -2544,26 +2560,27 @@ function buildKingUmbra(c: EnemyCollector): void {
   }
   // Spiked mace-scepter in the right paw.
   c.part('weapon', 'armR', [0.20, -0.54, 0.08], 'gold', [
-    cyl(0, -0.18, 0.03, 0.045, 0.055, 0.60, 0.35),
-    sph(0, -0.56, 0.14, 0.26, 0.26, 0.26),
-    cone(0, -0.86, 0.19, 0.09, 0.26, Math.PI - 0.35),
-    cone(-0.25, -0.56, 0.14, 0.08, 0.24, 0, 0, 1.35),
-    cone(0.25, -0.56, 0.14, 0.08, 0.24, 0, 0, -1.35),
+    cyl(0, -0.20, 0.03, 0.06, 0.07, 0.68, 0.35),
+    sph(0, -0.62, 0.16, 0.34, 0.34, 0.34),
+    cone(0, -1.00, 0.22, 0.12, 0.34, Math.PI - 0.35),
+    cone(-0.33, -0.62, 0.16, 0.11, 0.32, 0, 0, 1.35),
+    cone(0.33, -0.62, 0.16, 0.11, 0.32, 0, 0, -1.35),
+    cone(0, -0.30, 0.16, 0.11, 0.30),
   ]);
-  c.part('weapon', 'armR', [0.20, -0.54, 0.08], 'gem', [octa(0, -0.56, 0.38, 0.11, 0.15)]);
+  c.part('weapon', 'armR', [0.20, -0.54, 0.08], 'gem', [octa(0, -0.62, 0.47, 0.15, 0.21)]);
   // Big horned crown with red gem (falls on death).
-  const crownSpecs: GeoSpec[] = [cyl(0, 0, 0, 0.39, 0.34, 0.24)];
+  const crownSpecs: GeoSpec[] = [cyl(0, 0, 0, 0.44, 0.38, 0.28)];
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.3;
-    crownSpecs.push(cone(Math.cos(a) * 0.32, 0.26, Math.sin(a) * 0.32, 0.105, 0.36));
+    crownSpecs.push(cone(Math.cos(a) * 0.36, 0.34, Math.sin(a) * 0.36, 0.14, 0.50));
   }
   crownSpecs.push(
-    cone(-0.51, 0.12, 0, 0.11, 0.44, 0, 0, 0.85),
-    cone(0.51, 0.12, 0, 0.11, 0.44, 0, 0, -0.85),
+    cone(-0.58, 0.16, 0, 0.14, 0.58, 0, 0, 0.85),
+    cone(0.58, 0.16, 0, 0.14, 0.58, 0, 0, -0.85),
   );
-  c.part('crown', 'headwear', [0, 0.06, 0], 'gold', crownSpecs);
-  c.part('crown', 'headwear', [0, 0.06, 0], 'gem', [octa(0, 0.02, 0.41, 0.13, 0.19)]);
-  c.part('crown', 'headwear', [0, 0.06, 0], 'dark', [sph(0, 0.09, 0, 0.27, 0.11, 0.27)]);
+  c.part('crown', 'headwear', [0, 0.08, 0], 'gold', crownSpecs);
+  c.part('crown', 'headwear', [0, 0.08, 0], 'gem', [octa(0, 0.02, 0.46, 0.17, 0.25)]);
+  c.part('crown', 'headwear', [0, 0.08, 0], 'dark', [sph(0, 0.10, 0, 0.30, 0.12, 0.30)]);
   // Spiked-ball tail.
   c.add('tail', 'dark', [
     capsule(0, 0.02, -0.22, 0.11, 0.36, 1.25),
@@ -2608,7 +2625,7 @@ function getEnemyStructure(archetype: EnemyArchetype): EnemyStructure {
       buildGloomWisp(c);
       structure = {
         palette: {
-          body: '#5d4496', dark: '#2c2145', cream: '#a58fd6', accent: '#5fb8d8',
+          body: '#6d4fc2', dark: '#33235e', cream: '#d9c8ff', accent: '#2fd4f5',
           extra: '#3a2d57', gold: '#f2c14e', glow: '#7fdcff', gem: '#9be7ff',
           white: '#ffffff', ghost: '#7be0ff',
         },
@@ -2622,7 +2639,7 @@ function getEnemyStructure(archetype: EnemyArchetype): EnemyStructure {
       buildBramblePuff(c);
       structure = {
         palette: {
-          body: '#579544', dark: '#2f5226', cream: '#e8d9ae', accent: '#62d672',
+          body: '#4da33a', dark: '#2f5226', cream: '#f2e3b3', accent: '#5ee06e',
           extra: '#6b4a2f', gold: '#f2c14e', glow: '#c8f7a8', gem: '#62d672',
           white: '#fffaf0', ghost: '#62d672',
         },
@@ -2636,7 +2653,7 @@ function getEnemyStructure(archetype: EnemyArchetype): EnemyStructure {
       buildEclipseNoble(c);
       structure = {
         palette: {
-          body: '#3d2f6e', dark: '#17122b', cream: '#e8dff5', accent: '#ff78c8',
+          body: '#4a3790', dark: '#1d1540', cream: '#f0e8ff', accent: '#ff5ec4',
           extra: '#cfc4e8', gold: '#f2c14e', glow: '#ffe9a8', gem: '#ff78c8',
           white: '#f4f7ff', ghost: '#ff78c8',
         },
@@ -2650,7 +2667,7 @@ function getEnemyStructure(archetype: EnemyArchetype): EnemyStructure {
       buildKingUmbra(c);
       structure = {
         palette: {
-          body: '#5f379c', dark: '#2d1747', cream: '#f8f3eb', accent: '#ff62b0',
+          body: '#6d3fb0', dark: '#2d1747', cream: '#f8f3eb', accent: '#ff62b0',
           extra: '#38205e', gold: '#f2c14e', glow: '#ffd23e', gem: '#e23a4e',
           white: '#fffaf0', ghost: '#ff62b0',
         },
@@ -2664,8 +2681,8 @@ function getEnemyStructure(archetype: EnemyArchetype): EnemyStructure {
       buildShadowling(c);
       structure = {
         palette: {
-          body: '#7447c4', dark: '#2e1b4d', cream: '#f3e3c2', accent: '#b95cff',
-          extra: '#452a6e', gold: '#f2c14e', glow: '#e3b8ff', gem: '#b95cff',
+          body: '#7e40d8', dark: '#2e1b4d', cream: '#f7e8c8', accent: '#ff4fd8',
+          extra: '#452a6e', gold: '#f2c14e', glow: '#ffe3ff', gem: '#ff4fd8',
           white: '#fffaf0', ghost: '#b95cff',
         },
         pattern: 'streak',
@@ -2691,9 +2708,9 @@ function getEnemyPatternTexture(kind: EnemyStructure['pattern']): THREE.CanvasTe
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, size, size);
-  ctx.strokeStyle = 'rgba(40,30,60,0.34)';
-  ctx.fillStyle = 'rgba(40,30,60,0.30)';
-  ctx.lineWidth = 13;
+  ctx.strokeStyle = 'rgba(40,30,60,0.15)';
+  ctx.fillStyle = 'rgba(40,30,60,0.13)';
+  ctx.lineWidth = 17;
   ctx.lineCap = 'round';
   if (kind === 'streak') {
     for (let i = -2; i < 7; i++) {
@@ -2749,9 +2766,31 @@ function getEnemyPatternTexture(kind: EnemyStructure['pattern']): THREE.CanvasTe
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
+  tex.repeat.set(1.5, 1.5);
   ENEMY_PATTERN_TEXTURES.set(kind, tex);
   return tex;
+}
+
+/**
+ * Thick cartoon outline for enemy masses. Battle camera is far out, so
+ * without a dark rim each plush melts into one colored blob; the rim
+ * keeps ears/claws/collar/crown silhouettes separate from the pale
+ * arena floor and from each other in a cluster. Same merged geometry,
+ * vertices pushed along normals, back faces only.
+ */
+let enemyOutlineMat: THREE.MeshBasicMaterial | null = null;
+function getEnemyOutlineMaterial(): THREE.MeshBasicMaterial {
+  if (enemyOutlineMat) return enemyOutlineMat;
+  const mat = new THREE.MeshBasicMaterial({ color: 0x20102e, side: THREE.BackSide });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n transformed += normalize(normal) * 0.045;',
+    );
+  };
+  mat.customProgramCacheKey = () => 'enemy-outline';
+  enemyOutlineMat = mat;
+  return mat;
 }
 
 export function buildPlushShadowlingRig(
@@ -2821,6 +2860,7 @@ export function buildPlushShadowlingRig(
   const addMeshes = (
     parent: THREE.Group,
     meshes: Array<[EnemyRole, THREE.BufferGeometry]>,
+    outline = true,
   ): void => {
     meshes.forEach(([role, geo]) => {
       const mesh = new THREE.Mesh(geo, materialFor(role));
@@ -2829,10 +2869,20 @@ export function buildPlushShadowlingRig(
       mesh.castShadow = role !== 'ghost';
       mesh.receiveShadow = true;
       parent.add(mesh);
+      // No rim on glow/gem/ghost (they pop on their own) and none on the
+      // Gloom's translucent body (the dark shell would show through it).
+      const rim = outline && role !== 'ghost' && role !== 'glow' && role !== 'gem'
+        && !(archetype === EnemyArchetype.RANGED && role === 'body');
+      if (rim) {
+        const shell = new THREE.Mesh(geo, getEnemyOutlineMaterial());
+        shell.userData.ownedGeo = false;
+        shell.userData.ownedMat = false;
+        parent.add(shell);
+      }
     });
   };
   (Object.entries(structure.slots) as Array<[EnemySlot, Array<[EnemyRole, THREE.BufferGeometry]>]>)
-    .forEach(([slot, meshes]) => addMeshes(slotGroups[slot], meshes));
+    .forEach(([slot, meshes]) => addMeshes(slotGroups[slot], meshes, slot !== 'eyes' && slot !== 'mouth'));
 
   const enemyParts: Record<string, THREE.Object3D> = {};
   Object.entries(structure.parts).forEach(([name, part]) => {
