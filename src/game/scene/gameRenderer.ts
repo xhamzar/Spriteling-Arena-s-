@@ -375,7 +375,12 @@ export class GameRenderer {
     const aspect = width / Math.max(1, height);
     const phase = this.engine.getPhase();
     if (phase === GamePhase.CHARACTER_SELECT) {
-      const base = this.previewMode === 'ingame' ? 14.2 : aspect < 0.85 ? 8.1 : 4.65;
+      let base = this.previewMode === 'ingame' ? 14.2 : aspect < 0.85 ? 8.1 : 4.65;
+      // Sit portrait: zoom out a touch so the stretched-out feet and a
+      // tall hat both stay in frame above the bottom panel.
+      if (this.previewMode === 'studio' && this.previewAnimation === 'sit' && width < 1024) {
+        base *= 1.1;
+      }
       return base * this.previewZoom;
     }
     if (phase === GamePhase.MAIN_MENU) {
@@ -872,7 +877,13 @@ export class GameRenderer {
         _desiredLook.set(1.2, 0.7, 0);
       } else {
         const desktopOffset = width >= 960 ? 1.75 : 0;
-        const yOffset = width >= 960 ? 0.92 : -0.78;
+        let yOffset = width >= 960 ? 0.92 : -0.78;
+        // Sit/roll with the panel below (portrait): raise the preview
+        // in frame (look lower) so the selonjor feet / ground contact
+        // clear the animation bar + panel instead of hiding behind
+        // them. Camera damping glides between framings on anim change.
+        if (this.previewAnimation === 'sit' && width < 1024) yOffset -= 0.95;
+        else if (this.previewAnimation === 'roll' && width < 1024) yOffset -= 0.6;
         _desiredCamPos.set(desktopOffset + 2.6, yOffset + (width >= 960 ? 2.8 : 2.1), 12.2);
         _desiredLook.set(desktopOffset, yOffset, 0);
       }

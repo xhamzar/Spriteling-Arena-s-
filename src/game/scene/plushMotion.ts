@@ -23,9 +23,20 @@ export interface MotionGeom {
    *  including costume/headwear/accessory, so rolls never clip the floor. */
   radiusYZ: number;
   height: number;
+  /** Surface extents from the pivot per direction (costume/headwear/
+   *  accessory included). A tall wizard hat makes topExtent much larger
+   *  than the rest, so roll lift must follow the pitch angle instead of
+   *  hovering at the worst-case radius for the whole turn. */
+  topExtent?: number;
+  bottomExtent?: number;
+  frontExtent?: number;
+  backExtent?: number;
 }
 
-export const DEFAULT_MOTION_GEOM: MotionGeom = { centerY: 0.92, radiusYZ: 1.02, height: 1.9 };
+export const DEFAULT_MOTION_GEOM: MotionGeom = {
+  centerY: 0.92, radiusYZ: 1.02, height: 1.9,
+  topExtent: 0.98, bottomExtent: 0.92, frontExtent: 0.8, backExtent: 0.88,
+};
 
 export interface MotionPose {
   /** Facing-space pitch; + leans/rolls forward, full turns allowed. */
@@ -63,6 +74,9 @@ export interface MotionPose {
   mouthOpen: number;
   /** 0..0.1 accessory/headwear flare while spinning. */
   accessoryFlare: number;
+  /** 0..1 headwear/accessory lag lock: rolls/flips pin the hat tight to
+   *  its pivot instead of letting the lag spring swing a tall hat loose. */
+  lagLock: number;
 }
 
 export function neutralPose(): MotionPose {
@@ -71,7 +85,7 @@ export function neutralPose(): MotionPose {
     scaleX: 1, scaleY: 1, scaleZ: 1,
     lArmX: 0, rArmX: 0, lArmZ: 0, rArmZ: 0,
     lLegX: 0, rLegX: 0, lLegZ: 0, rLegZ: 0,
-    earTilt: 0, tailWag: 0, mouthOpen: 0, accessoryFlare: 0,
+    earTilt: 0, tailWag: 0, mouthOpen: 0, accessoryFlare: 0, lagLock: 0,
     lArmLift: 0, rArmLift: 0, armOut: 0, legFwd: 0, legLift: 0,
   };
 }
@@ -127,6 +141,37 @@ function rollClearance(geom: MotionGeom): number {
   return Math.max(0.05, geom.radiusYZ - geom.centerY + 0.03);
 }
 
+/**
+ * Lift that keeps the rig's lowest surface exactly on the floor at a
+ * given pitch, so a roll hugs the ground through the whole turn instead
+ * of hovering at the tallest-headwear radius. The downward extent is a
+ * superellipse support function over the per-direction extents (top =
+ * wizard-hat tip, back = backpack, …): exact on the axes, slightly
+ * fuller than an ellipse on the diagonals where feet/brim corners pass,
+ * plus a hair of margin so nothing ever clips.
+ */
+export function pitchGroundLift(
+  pitch: number,
+  geom: MotionGeom,
+  scaleY = 1,
+  scaleZ = 1,
+): number {
+  const cos = Math.cos(pitch);
+  const sin = Math.sin(pitch);
+  const vertical = (cos >= 0
+    ? geom.bottomExtent ?? geom.radiusYZ
+    : geom.topExtent ?? geom.radiusYZ) * scaleY;
+  const horizontal = (sin >= 0
+    ? geom.frontExtent ?? geom.radiusYZ
+    : geom.backExtent ?? geom.radiusYZ) * scaleZ;
+  const m = 1.55;
+  const extent = Math.pow(
+    Math.pow(vertical * Math.abs(cos), m) + Math.pow(horizontal * Math.abs(sin), m),
+    1 / m,
+  );
+  return extent - geom.centerY * scaleY + 0.02;
+}
+
 /* ------------------------------------------------------------------ */
 /* Pose samplers by progress. Each is neutral at p=0 and p=1.          */
 /* ------------------------------------------------------------------ */
@@ -137,17 +182,25 @@ export function rollPose(p: number, geom: MotionGeom, dir: 1 | -1 = 1): MotionPo
   const crouch = envelope(p, 0.1, 0.3) + envelope(p, 0.82, 0.97) * 0.9;
   const tuck = envelope(p, 0.06, 0.9);
   const ball = Math.sin(rotP * Math.PI);
+  const pitch = dir * Math.PI * 2 * easeInOutQuad(rotP);
+  const scaleY = 1 - crouch * 0.16 - ball * 0.04;
+  const scaleZ = 1 + crouch * 0.1 + ball * 0.03;
   return pose({
-    pitch: dir * Math.PI * 2 * easeInOutQuad(rotP),
-    lift: rollClearance(geom) * envelope(p, 0.04, 0.92) + ball * 0.04,
+    pitch,
+    // Ground-hugging lift: rises only as far as the surface currently
+    // facing down needs (hat tip / backpack), never a constant hover.
+    // The envelope trims the tiny rest offset so both ends stay neutral.
+    lift: pitchGroundLift(pitch, geom, scaleY, scaleZ) * envelope(p, 0.03, 0.95),
     scaleX: 1 + crouch * 0.1 + ball * 0.03,
-    scaleY: 1 - crouch * 0.16 - ball * 0.04,
-    scaleZ: 1 + crouch * 0.1 + ball * 0.03,
+    scaleY,
+    scaleZ,
     lArmX: -1.25 * tuck, rArmX: -1.25 * tuck,
     lArmZ: -0.3 * tuck, rArmZ: 0.3 * tuck,
     lLegX: 0.85 * tuck, rLegX: 0.85 * tuck,
     earTilt: -0.12 * tuck,
     tailWag: Math.sin(p * Math.PI * 4) * 0.18 * tuck,
+    // Tall headwear stays pinned to its pivot for the whole turn.
+    lagLock: envelope(p, 0.05, 0.92),
   });
 }
 
@@ -172,14 +225,24 @@ export function backflipPose(p: number, geom: MotionGeom): MotionPose {
   const rotP = clamp01((p - 0.18) / 0.62);
   const air = Math.sin(clamp01((p - 0.14) / 0.78) * Math.PI);
   const tuck = envelope(p, 0.2, 0.78);
+  const pitch = -Math.PI * 2 * easeOutCubic(rotP) + crouch * 0.22;
+  const scaleY = 1 - crouch * 0.18 - land * 0.15 + air * 0.05;
+  const scaleZ = 1 + crouch * 0.11 + land * 0.1;
+  // Airborne arc, but never below the ground-contact lift for the
+  // current pitch while rotating (tallest headwear + backpack included).
+  const airGate = smoothstep(0.14, 0.2, p) * (1 - smoothstep(0.78, 0.88, p));
+  const lift = Math.max(
+    (rollClearance(geom) + 0.55) * air,
+    pitchGroundLift(pitch, geom, scaleY, scaleZ) * airGate,
+  );
   return pose({
     // Rotation finishes (p=0.8) while the arc is still high, then it drops.
-    pitch: -Math.PI * 2 * easeOutCubic(rotP) + crouch * 0.22,
-    lift: (rollClearance(geom) + 0.55) * air,
+    pitch,
+    lift,
     fwd: -0.32 * Math.sin(clamp01((p - 0.14) / 0.78) * Math.PI),
     scaleX: 1 + crouch * 0.11 + land * 0.1,
-    scaleY: 1 - crouch * 0.18 - land * 0.15 + air * 0.05,
-    scaleZ: 1 + crouch * 0.11 + land * 0.1,
+    scaleY,
+    scaleZ,
     lArmZ: -2.2 * tuck, rArmZ: 2.2 * tuck,
     lArmLift: 0.34 * tuck, rArmLift: 0.34 * tuck, armOut: 0.1 * tuck,
     legFwd: 0.18 * tuck,
@@ -187,6 +250,7 @@ export function backflipPose(p: number, geom: MotionGeom): MotionPose {
     lLegX: -0.95 * tuck, rLegX: -0.95 * tuck,
     earTilt: -0.2 * air,
     tailWag: Math.sin(p * Math.PI * 3) * 0.25 * air,
+    lagLock: envelope(p, 0.14, 0.86),
   });
 }
 

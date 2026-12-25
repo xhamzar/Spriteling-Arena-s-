@@ -143,6 +143,8 @@ function computeMotionGeom(bodyGroup: THREE.Group): MotionGeom {
 
   let minY = Infinity;
   let maxY = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
   const corners: Array<[number, number]> = [];
   const walk = (obj: THREE.Object3D): void => {
     if (!obj.visible) return; // e.g. ears hidden under a hood
@@ -159,6 +161,8 @@ function computeMotionGeom(bodyGroup: THREE.Group): MotionGeom {
           _geomCorner.set(cx, cy, cz).applyMatrix4(_geomMatrix);
           minY = Math.min(minY, _geomCorner.y);
           maxY = Math.max(maxY, _geomCorner.y);
+          minZ = Math.min(minZ, _geomCorner.z);
+          maxZ = Math.max(maxZ, _geomCorner.z);
           corners.push([_geomCorner.y, _geomCorner.z]);
         }
       }
@@ -177,7 +181,17 @@ function computeMotionGeom(bodyGroup: THREE.Group): MotionGeom {
   for (const [y, z] of corners) {
     radiusYZ = Math.max(radiusYZ, Math.hypot(y - centerY, z));
   }
-  return { centerY, radiusYZ, height: maxY - minY };
+  return {
+    centerY,
+    radiusYZ,
+    height: maxY - minY,
+    // Per-direction extents so roll lift follows the pitch (a wizard
+    // hat only needs its full clearance while the tip faces down).
+    topExtent: Math.max(0.3, maxY - centerY),
+    bottomExtent: Math.max(0.3, centerY - minY),
+    frontExtent: Math.max(0.3, maxZ),
+    backExtent: Math.max(0.3, -minZ),
+  };
 }
 
 /**
@@ -263,14 +277,18 @@ function applyBodyPose(
 
   // Damped headwear/accessory lag: trails pitch/yaw velocity, capped at
   // ~10 degrees, springing back to exact rest so nothing stays askew.
+  // Rolls/flips set lagLock: the spring stiffens, its cap shrinks to
+  // ~1 degree and the target pins to zero, so a tall wizard hat stays
+  // tight on its pivot through the turn instead of swinging loose.
   if (dt > 0.0001) {
     const pitchVel = wrapAngle(poseIn.pitch - s.prevPitch) / dt;
     const yawVel = wrapAngle(yawTotal - s.prevYawTotal) / dt;
-    const cap = 0.18;
-    const targetX = Math.max(-cap, Math.min(cap, -pitchVel * 0.028));
-    const targetZ = Math.max(-cap, Math.min(cap, yawVel * 0.02));
-    const stiffness = 110;
-    const damping = 15;
+    const lock = Math.min(1, Math.max(0, poseIn.lagLock));
+    const cap = 0.18 * (1 - 0.88 * lock);
+    const targetX = Math.max(-cap, Math.min(cap, -pitchVel * 0.028)) * (1 - lock);
+    const targetZ = Math.max(-cap, Math.min(cap, yawVel * 0.02)) * (1 - lock);
+    const stiffness = 110 + 280 * lock;
+    const damping = 15 + 20 * lock;
     s.lagVX += ((targetX - s.lagX) * stiffness - s.lagVX * damping) * dt;
     s.lagVZ += ((targetZ - s.lagZ) * stiffness - s.lagVZ * damping) * dt;
     s.lagX = Math.max(-cap, Math.min(cap, s.lagX + s.lagVX * dt));

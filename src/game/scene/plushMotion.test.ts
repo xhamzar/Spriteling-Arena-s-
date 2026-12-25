@@ -4,6 +4,7 @@ import { GamePhase, Team, UnitState, type UnitSnapshot } from '../types';
 import {
   BattleMotionDirector,
   neutralPose,
+  pitchGroundLift,
   sampleSpecial,
   sampleStudioMotion,
   wrapAngle,
@@ -11,8 +12,15 @@ import {
   type SpecialKind,
 } from './plushMotion';
 
-const GEOM: MotionGeom = { centerY: 0.92, radiusYZ: 1.05, height: 1.95 };
-const TALL_GEOM: MotionGeom = { centerY: 1.0, radiusYZ: 1.77, height: 2.72 };
+const GEOM: MotionGeom = {
+  centerY: 0.92, radiusYZ: 1.05, height: 1.95,
+  topExtent: 1.03, bottomExtent: 0.92, frontExtent: 0.8, backExtent: 0.88,
+};
+// Wizard hat (tip 2.69) + backpack (back -1.19): the audit worst case.
+const TALL_GEOM: MotionGeom = {
+  centerY: 1.0, radiusYZ: 1.77, height: 2.72,
+  topExtent: 1.69, bottomExtent: 1.02, frontExtent: 0.85, backExtent: 1.19,
+};
 
 function assertNeutral(pose: ReturnType<typeof neutralPose>, label: string): void {
   const n = neutralPose();
@@ -45,14 +53,47 @@ test('roll is one full forward turn, spin one full yaw, backflip one full back t
   }
 });
 
-test('roll and backflip lift clears the tallest headwear radius', () => {
+test('roll hugs the ground: lift follows pitch, never hovers or clips', () => {
   for (const geom of [GEOM, TALL_GEOM]) {
-    const clearance = geom.radiusYZ - geom.centerY;
+    for (let p = 0.05; p <= 0.95; p += 0.025) {
+      const pose = sampleSpecial('roll', p, geom);
+      const needed = pitchGroundLift(pose.pitch, geom, pose.scaleY, pose.scaleZ);
+      // On the ground (within the small safety margin), not floating
+      // at the worst-case radius and never below the surface.
+      assert.ok(pose.lift >= needed - 0.03, `roll@${p} clips: ${pose.lift} < ${needed}`);
+      assert.ok(pose.lift <= needed + 0.03, `roll@${p} floats: ${pose.lift} > ${needed}`);
+    }
+    // Mid-roll the wizard-hat tip faces down: lift is the tip clearance
+    // only, well under the old constant radius hover.
     const rollMid = sampleSpecial('roll', 0.5, geom);
-    assert.ok(rollMid.lift >= clearance, `roll lift ${rollMid.lift} < ${clearance}`);
+    assert.ok(rollMid.lift < geom.radiusYZ - geom.centerY,
+      `roll mid lift ${rollMid.lift} still hovers at radius clearance`);
+    // Early roll (still upright) stays planted instead of jumping up.
+    assert.ok(sampleSpecial('roll', 0.1, geom).lift < 0.12, 'roll start should stay planted');
+  }
+});
+
+test('backflip stays airborne and never clips the tallest headwear', () => {
+  for (const geom of [GEOM, TALL_GEOM]) {
+    const clearance = (geom.topExtent ?? geom.radiusYZ) - geom.centerY;
     const flipMid = sampleSpecial('backflip', 0.5, geom);
     assert.ok(flipMid.lift >= clearance, `flip lift ${flipMid.lift} < ${clearance}`);
+    for (let p = 0.2; p <= 0.8; p += 0.025) {
+      const pose = sampleSpecial('backflip', p, geom);
+      const needed = pitchGroundLift(pose.pitch, geom, pose.scaleY, pose.scaleZ);
+      assert.ok(pose.lift >= needed - 0.001, `backflip@${p} clips: ${pose.lift} < ${needed}`);
+    }
   }
+});
+
+test('roll and backflip lock headwear lag tight mid-turn', () => {
+  for (const kind of ['roll', 'backflip'] as const) {
+    assert.ok(sampleSpecial(kind, 0.5, TALL_GEOM).lagLock > 0.9, `${kind} lagLock mid`);
+    assert.equal(sampleSpecial(kind, 0, TALL_GEOM).lagLock, 0);
+    assert.equal(sampleSpecial(kind, 1, TALL_GEOM).lagLock, 0);
+  }
+  // Other specials keep the soft lag.
+  assert.equal(sampleSpecial('spin', 0.5, TALL_GEOM).lagLock, 0);
 });
 
 test('studio cycles return to the exact start pose', () => {
