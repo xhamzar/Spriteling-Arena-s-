@@ -247,7 +247,7 @@ export function MainMenu({
           </div>
         </section>
 
-        <p className="menu-tagline">Endless Survival · Boss Every 10 Waves · v20</p>
+        <p className="menu-tagline">Endless Survival · Boss Every 10 Waves · v21</p>
       </div>
     </div>
   );

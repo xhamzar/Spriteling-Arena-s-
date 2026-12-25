@@ -1117,6 +1117,14 @@ interface FightStyle {
   yawAmp: number;
   guardArmX: number;
   guardArmZ: number;
+  /** Asymmetric guard: right paw held out sideways (Glacius pointing paw,
+   *  readable from behind where a forward paw hides inside the body). */
+  guardArmZRight?: number;
+  guardLiftRight?: number;
+  guardArmXRight?: number;
+  guardArmOut?: number;
+  /** Sideways stance sway amplitude (Naturia dance). */
+  swaySide?: number;
   armWave: number;
   stagger: number;
   legSpread: number;
@@ -1249,44 +1257,50 @@ export const FIGHT_STYLES: Record<FightCharacterId, FightStyle> = {
     ],
   },
   glacius: {
-    tempo: 2.6, bounce: 0.012, basePitch: 0.03, baseLift: 0.01, tiltAmp: 0.04, yawAmp: 0.04,
-    guardArmX: -1.15, guardArmZ: 0.34, armWave: 0.04, stagger: 0.18, legSpread: 0.16,
-    squash: 0.02, tremble: 0.005, microAmp: 0.6, microInterval: 2.8,
+    // Ice statue: near-zero bounce/tilt, one paw held out pointing.
+    tempo: 2.6, bounce: 0.005, basePitch: 0.03, baseLift: 0.01, tiltAmp: 0.018, yawAmp: 0.018,
+    guardArmX: -1.15, guardArmZ: 0.5, guardArmZRight: 1.45, guardLiftRight: 0.3,
+    guardArmXRight: -0.1, guardArmOut: 0.26,
+    armWave: 0.015, stagger: 0.18, legSpread: 0.16,
+    squash: 0.012, tremble: 0.005, microAmp: 0.6, microInterval: 2.8,
     moveFreq: 4.8, moveHop: 0.05, moveLean: 0.2, moveTilt: 0.13, armSwing: 0.28, armMode: 'skate',
-    hurt: { pitch: -0.12, tilt: -0.3, scaleX: 0.94, scaleY: 1.04, scaleZ: 0.94, lArmZ: -0.55, rArmZ: 0.55, earTilt: 0.26 },
+    hurt: { pitch: -0.12, yaw: 0.3, tilt: -0.42, scaleX: 0.94, scaleY: 1.04, scaleZ: 0.94, lArmZ: -1.15, rArmZ: 1.15, lArmLift: 0.16, rArmLift: 0.16, armOut: 0.26, earTilt: 0.26 },
     variants: [
       v('crystal-thrust',
-        { pitch: -0.16, yaw: -0.28, scaleX: 1.07, scaleY: 0.94, scaleZ: 1.07, rArmX: 0.7, lArmX: -1.3, lArmLift: 0.14, rLegX: 0.38 },
-        { pitch: 0.38, yaw: 0.24, fwd: 0.27, scaleX: 0.9, scaleY: 1.1, scaleZ: 1.2, rArmX: -1.68, rArmLift: 0.16, lArmX: 0.8, lArmZ: -0.6, lLegX: 0.48, rLegX: -0.58, earTilt: 0.12 },
+        { pitch: -0.16, yaw: -0.28, scaleX: 1.07, scaleY: 0.94, scaleZ: 1.07, rArmX: 0.7, rArmZ: 0.9, lArmX: -1.3, lArmLift: 0.14, lArmZ: -0.7, armOut: 0.1, rLegX: 0.38 },
+        { pitch: 0.38, yaw: 0.45, fwd: 0.27, scaleX: 0.9, scaleY: 1.1, scaleZ: 1.2, rArmX: -1.68, rArmZ: 1.15, rArmLift: 0.22, lArmX: 0.8, lArmZ: -0.85, armOut: 0.3, lLegX: 0.48, rLegX: -0.58, earTilt: 0.12 },
         { side: 0.37, height: 1.16 }, 0.1),
       v('diagonal-ice-sweep',
-        { pitch: 0.14, tilt: 0.22, side: 0.12, scaleX: 1.1, scaleY: 0.9, scaleZ: 1.1, lArmZ: -1.15, rArmZ: 0.45, lLegX: 0.55, rLegX: -0.4 },
-        { pitch: 0.34, tilt: -0.28, side: -0.16, lift: 0.08, fwd: 0.2, scaleX: 0.92, scaleY: 1.06, scaleZ: 1.14, lArmZ: -0.45, rArmZ: 1.35, rArmLift: 0.2, lLegX: -0.85, rLegX: 0.75, legFwd: 0.14, tailWag: 0.35 },
+        { pitch: 0.14, tilt: 0.26, side: 0.12, scaleX: 1.1, scaleY: 0.9, scaleZ: 1.1, lArmZ: -1.4, lArmLift: 0.18, rArmZ: 0.5, armOut: 0.12, lLegX: 0.55, rLegX: -0.4 },
+        { pitch: 0.34, tilt: -0.38, side: -0.18, lift: 0.08, fwd: 0.2, scaleX: 0.92, scaleY: 1.06, scaleZ: 1.14, lArmZ: -0.5, rArmZ: 1.75, rArmLift: 0.3, armOut: 0.28, lLegX: -0.85, rLegX: 0.75, legFwd: 0.14, tailWag: 0.35 },
         { side: -0.32, height: 0.86 }, 0.09),
       v('triple-needle-fan',
-        { pitch: -0.2, lift: 0.04, scaleX: 1.12, scaleY: 0.9, scaleZ: 1.12, lArmX: -2.35, rArmX: -2.35, lArmLift: 0.32, rArmLift: 0.32, lArmZ: -0.85, rArmZ: 0.85, armOut: 0.1 },
-        { pitch: 0.3, yaw: 0.55, lift: 0.2, fwd: 0.1, scaleX: 0.94, scaleY: 1.14, scaleZ: 1.04, lArmX: -1.35, rArmX: -1.35, lArmZ: -1.55, rArmZ: 1.55, lArmLift: 0.24, rArmLift: 0.24, armOut: 0.16, lLegX: -0.4, rLegX: -0.4, earTilt: -0.12, accessoryFlare: 0.06 },
+        { pitch: -0.2, lift: 0.04, scaleX: 1.12, scaleY: 0.9, scaleZ: 1.12, lArmX: -2.35, rArmX: -2.35, lArmLift: 0.36, rArmLift: 0.36, lArmZ: -1.25, rArmZ: 1.25, armOut: 0.16 },
+        { pitch: 0.3, yaw: 0.55, lift: 0.26, fwd: 0.1, scaleX: 0.94, scaleY: 1.14, scaleZ: 1.04, lArmX: -1.35, rArmX: -1.35, lArmZ: -2.05, rArmZ: 2.05, lArmLift: 0.42, rArmLift: 0.42, armOut: 0.34, lLegX: -0.4, rLegX: -0.4, earTilt: -0.12, accessoryFlare: 0.06 },
         { side: 0, height: 1.42 }, 0.08),
     ],
   },
   naturia: {
-    tempo: 4.9, bounce: 0.042, basePitch: 0.06, baseLift: 0.02, tiltAmp: 0.14, yawAmp: 0.08,
-    guardArmX: -0.5, guardArmZ: 0.82, armWave: 0.28, stagger: 0.14, legSpread: 0.12,
+    // Gentle dance: wide side sway, arms flowing out where the camera sees.
+    tempo: 4.9, bounce: 0.042, basePitch: 0.06, baseLift: 0.02, tiltAmp: 0.2, yawAmp: 0.08,
+    guardArmX: -0.5, guardArmZ: 1.08, guardArmOut: 0.22, swaySide: 0.07, armWave: 0.36, stagger: 0.14, legSpread: 0.12,
     squash: 0.04, tremble: 0.004, microAmp: 0.95, microInterval: 1.8,
     moveFreq: 5.4, moveHop: 0.12, moveLean: 0.14, moveTilt: 0.11, armSwing: 0.42, armMode: 'sway',
-    hurt: { pitch: -0.18, tilt: 0.2, scaleX: 1.22, scaleY: 0.8, scaleZ: 1.22, lArmZ: -1.1, rArmZ: 1.1, earTilt: 0.42, tailWag: 0.55 },
+    hurt: { pitch: -0.18, tilt: 0.28, lift: 0.1, scaleX: 1.22, scaleY: 0.8, scaleZ: 1.22, lArmZ: -1.5, rArmZ: 1.5, lArmLift: 0.2, rArmLift: 0.2, armOut: 0.28, earTilt: 0.42, tailWag: 0.55 },
     variants: [
       v('half-turn-petal',
-        { yaw: 0.95, tilt: -0.12, lift: 0.05, scaleY: 0.94, rArmZ: 1.45, rArmLift: 0.22, lArmZ: -0.55, lagLock: 0.5, accessoryFlare: 0.05 },
-        { yaw: -2.8, tilt: 0.18, lift: 0.2, scaleX: 0.94, scaleY: 1.13, scaleZ: 0.94, lArmZ: -1.75, rArmZ: 1.75, lArmLift: 0.27, rArmLift: 0.27, armOut: 0.14, lLegX: 0.42, rLegX: -0.5, earTilt: -0.15, tailWag: 0.48, lagLock: 0.9, accessoryFlare: 0.1 },
+        { yaw: 0.95, tilt: -0.12, lift: 0.05, scaleY: 0.94, rArmZ: 1.45, rArmLift: 0.22, lArmZ: -0.55, armOut: 0.12, lagLock: 0.5, accessoryFlare: 0.05 },
+        { yaw: -2.8, tilt: 0.18, lift: 0.2, scaleX: 0.94, scaleY: 1.13, scaleZ: 0.94, lArmZ: -1.85, rArmZ: 1.85, lArmLift: 0.3, rArmLift: 0.3, armOut: 0.3, lLegX: 0.42, rLegX: -0.5, earTilt: -0.15, tailWag: 0.48, lagLock: 0.9, accessoryFlare: 0.1 },
         { side: 0.32, height: 1.3 }, 0.05),
       v('bow-rise-seed-lob',
-        { pitch: 0.52, scaleX: 1.12, scaleY: 0.88, scaleZ: 1.12, lArmX: 0.75, rArmX: -2.05, rArmLift: 0.34, lLegX: 0.28, rLegX: 0.28 },
-        { pitch: -0.28, lift: 0.38, fwd: 0.06, scaleX: 0.9, scaleY: 1.19, scaleZ: 0.9, lArmZ: -1.25, rArmX: -2.8, rArmLift: 0.46, rArmZ: 0.3, lLegX: -0.62, rLegX: -0.62, legFwd: 0.15, earTilt: -0.2, mouthOpen: 0.28 },
+        { pitch: 0.52, scaleX: 1.12, scaleY: 0.88, scaleZ: 1.12, lArmX: 0.75, lArmZ: -0.85, rArmX: -2.05, rArmLift: 0.38, rArmZ: 1.1, armOut: 0.12, lLegX: 0.28, rLegX: 0.28 },
+        { pitch: -0.28, tilt: -0.14, lift: 0.38, fwd: 0.06, scaleX: 0.9, scaleY: 1.19, scaleZ: 0.9, lArmZ: -1.35, lArmLift: 0.14, rArmX: -2.8, rArmLift: 0.5, rArmZ: 1.9, armOut: 0.28, lLegX: -0.62, rLegX: -0.62, legFwd: 0.15, earTilt: -0.2, mouthOpen: 0.28 },
         { side: 0.35, height: 1.55 }, 0.07),
       v('bloom-open',
-        { pitch: 0.34, lift: -0.01, scaleX: 1.14, scaleY: 0.86, scaleZ: 1.14, lArmX: 0.7, rArmX: 0.7, lArmZ: -0.4, rArmZ: 0.4, earTilt: 0.18 },
-        { pitch: -0.26, lift: 0.3, fwd: 0.08, scaleX: 0.94, scaleY: 1.16, scaleZ: 0.96, lArmX: -2.5, rArmX: -2.5, lArmLift: 0.38, rArmLift: 0.38, lArmZ: -0.95, rArmZ: 0.95, armOut: 0.14, lLegX: -0.55, rLegX: -0.55, legFwd: 0.13, earTilt: -0.2, mouthOpen: 0.3, accessoryFlare: 0.07 },
+        { pitch: 0.34, lift: -0.01, scaleX: 1.14, scaleY: 0.86, scaleZ: 1.14, lArmX: 0.7, rArmX: 0.7, lArmZ: -0.65, rArmZ: 0.65, armOut: 0.1, earTilt: 0.18 },
+        // Small bloom: both paws open up-and-out like petals, clearly
+        // wider/taller than combo 1 (turn) and combo 2 (one paw up).
+        { pitch: -0.26, lift: 0.34, fwd: 0.08, scaleX: 0.94, scaleY: 1.16, scaleZ: 0.96, lArmX: -2.5, rArmX: -2.5, lArmLift: 0.48, rArmLift: 0.48, lArmZ: -2.2, rArmZ: 2.2, armOut: 0.36, lLegX: -0.55, rLegX: -0.55, legFwd: 0.13, earTilt: -0.2, mouthOpen: 0.3, accessoryFlare: 0.07 },
         { side: 0, height: 1.5 }, 0.06),
     ],
   },
@@ -1544,14 +1558,16 @@ export function sampleFightStance(
     yaw: beat2 * style.yawAmp * amp,
     tilt: (style.baseTilt ?? 0) + beat2 * style.tiltAmp * amp,
     lift: style.baseLift + Math.abs(beat) * style.bounce * amp,
+    side: beat2 * (style.swaySide ?? 0) * amp,
     scaleX: 1 + beat * style.squash * amp,
     scaleY: 1 - beat * style.squash * amp,
     scaleZ: 1 + beat * style.squash * amp,
     lArmX: style.guardArmX + beat * style.armWave * amp,
-    rArmX: style.guardArmX - beat * style.armWave * amp,
+    rArmX: (style.guardArmXRight ?? style.guardArmX) - beat * style.armWave * amp,
     lArmZ: -style.guardArmZ - Math.max(0, beat) * 0.12 * amp,
-    rArmZ: style.guardArmZ + Math.max(0, -beat) * 0.12 * amp,
-    armOut: 0.05 + style.guardArmZ * 0.05,
+    rArmZ: (style.guardArmZRight ?? style.guardArmZ) + Math.max(0, -beat) * 0.12 * amp,
+    rArmLift: style.guardLiftRight ?? 0,
+    armOut: style.guardArmOut ?? (0.05 + Math.max(style.guardArmZ, style.guardArmZRight ?? 0) * 0.05),
     lLegX: -style.stagger,
     rLegX: style.stagger,
     lLegZ: -style.legSpread,
@@ -1605,10 +1621,10 @@ function sampleFightMove(style: FightStyle, unit: UnitSnapshot, time: number): M
       out.lift += 0.05;
       out.yaw = Math.sin(stride * 0.5) * 0.09;
       break;
-    case 'skate': // Glacius: long glide, one arm back, legs scissoring wide
+    case 'skate': // Glacius: long glide, pointing paw out, legs scissoring wide
       out.lArmX = -0.9 - swing * style.armSwing;
       out.rArmX = 0.65 + swing * style.armSwing;
-      out.lArmZ = -0.4; out.rArmZ = 0.75;
+      out.lArmZ = -0.4; out.rArmZ = 1.2; out.rArmLift = 0.18; out.armOut = 0.1;
       out.lLegX = swing * 0.85;
       out.rLegX = -swing * 0.85;
       out.side = Math.sin(stride * 0.5) * 0.07;

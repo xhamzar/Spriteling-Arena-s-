@@ -495,6 +495,52 @@ test('fighting styles: stances, locomotion and hurt recoil differ per character'
   }
 });
 
+test('glacius statue stance + naturia dance/bloom read from behind', () => {
+  // HP390 ordinary-battle probe (v20): forward paws hid inside the round
+  // body when facing away, so both stances must break the silhouette.
+  const glacius = sampleFightStance(fightStyleFor('glacius'), 1.7, true);
+  assert.ok(glacius.rArmZ > 1.3, `glacius pointing paw out: ${glacius.rArmZ}`);
+  assert.ok(glacius.rArmLift > 0.15, 'glacius pointing paw lifted');
+  assert.ok(Math.abs(glacius.lArmZ) < glacius.rArmZ - 0.6, 'glacius guard asymmetric');
+  assert.ok(fightStyleFor('glacius').bounce < 0.01, 'glacius statue stillness');
+  assert.ok(fightStyleFor('glacius').tiltAmp < 0.03, 'glacius statue tilt');
+
+  const naturiaA = sampleFightStance(fightStyleFor('naturia'), 0.4, true);
+  const naturiaB = sampleFightStance(fightStyleFor('naturia'), 1.1, true);
+  assert.ok(Math.abs(naturiaA.lArmZ) > 0.95 && naturiaA.rArmZ > 0.95, 'naturia arms wide');
+  assert.ok(
+    Math.abs(naturiaA.side - naturiaB.side) > 0.03 ||
+    Math.abs(naturiaA.tilt - naturiaB.tilt) > 0.08,
+    'naturia stance sways side to side',
+  );
+
+  const strike = (charId: string, combo: number) => samplePlayerFightPose(
+    unit({ definitionId: charId, state: UnitState.ATTACKING, stateTimer: 0.04 }),
+    fightFrame({ characterId: charId, comboIndex: combo }),
+    2.0,
+  );
+  // Glacius: every combo breaks the back silhouette sideways/up.
+  for (let combo = 0; combo < 3; combo++) {
+    const s = strike('glacius', combo);
+    assert.ok(
+      Math.max(Math.abs(s.lArmZ), s.rArmZ) > 1.05,
+      `glacius combo ${combo} paw out: ${s.lArmZ}/${s.rArmZ}`,
+    );
+  }
+  assert.ok(strike('glacius', 2).lArmZ < -1.8 && strike('glacius', 2).rArmZ > 1.8,
+    'glacius needle fan both paws up-out');
+  // Naturia combo 3 bloom: both paws up-out, wider than combo 1/2.
+  const bloom = strike('naturia', 2);
+  assert.ok(bloom.lArmZ < -1.9 && bloom.rArmZ > 1.9, 'naturia bloom both paws open');
+  assert.ok(bloom.lArmLift > 0.4 && bloom.rArmLift > 0.4, 'naturia bloom paws lifted');
+  assert.ok(
+    Math.abs(bloom.lArmZ) > Math.abs(strike('naturia', 0).lArmZ) &&
+    bloom.rArmZ > strike('naturia', 1).rArmZ,
+    'naturia bloom wider than combo 1/2',
+  );
+  assert.ok(strike('naturia', 1).rArmZ > 1.6, 'naturia seed lob one paw up-out');
+});
+
 function runAttackCycle(
   director: FightStyleDirector,
   charId: string,

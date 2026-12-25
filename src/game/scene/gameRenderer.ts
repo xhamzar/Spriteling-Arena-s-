@@ -97,6 +97,7 @@ export class GameRenderer {
   private dragLastX = 0;
   private dragVelocity = 0;
   private effectParticleTimer = 0;
+  private glaciusBreathTimer = 0;
   private previewMode: 'studio' | 'ingame' = 'studio';
   /** Battle visual specials (roll/dash/spin/dizzy/cheer/...), visual only. */
   private readonly motionDirector = new BattleMotionDirector();
@@ -1068,6 +1069,33 @@ export class GameRenderer {
     this.keyLight.target.updateMatrixWorld();
   }
 
+  /** Glacius mist breath: small cyan puff beside the head, visible from
+   *  behind (white-on-pale-arena would vanish). Visual only. */
+  private updateGlaciusBreath(dt: number): void {
+    if (this.activeSpritelingId !== 'glacius' || !this.particlePool) return;
+    const phase = this.engine.getPhase();
+    if (phase !== GamePhase.BATTLE && phase !== GamePhase.BOSS_BATTLE) return;
+    this.glaciusBreathTimer += dt;
+    if (this.glaciusBreathTimer < 0.9) return;
+    this.glaciusBreathTimer = 0;
+    const player = this.engine.getPrimaryPlayer();
+    if (!player || player.state === UnitState.DEAD || player.state === UnitState.DYING) return;
+    const fwdX = Math.sin(player.rotationY);
+    const fwdZ = Math.cos(player.rotationY);
+    const rightX = Math.cos(player.rotationY);
+    const rightZ = -Math.sin(player.rotationY);
+    this.particlePool.spawnBurst(
+      player.x + fwdX * 0.55 + rightX * 0.48,
+      1.05,
+      player.z + fwdZ * 0.55 + rightZ * 0.48,
+      5,
+      0x63c7e8,
+      0.7,
+      1.35,
+      -0.6,
+    );
+  }
+
   private updateCustomEffectParticles(dt: number): void {
     const fx = this.activeCustomization.effect;
     if (fx !== 'floating_particles' && fx !== 'walking_trail' && fx !== 'victory_confetti') return;
@@ -1221,6 +1249,7 @@ export class GameRenderer {
       this.arena.update(time);
       this.syncUnitRigs(rawDt);
       this.updateCustomEffectParticles(rawDt);
+      if (!this.probeFrozen) this.updateGlaciusBreath(rawDt);
       this.projectilePool.sync(this.engine.getProjectiles(), time);
       if (!this.probeFrozen) {
         this.particlePool.update(rawDt);
