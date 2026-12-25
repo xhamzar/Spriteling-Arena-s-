@@ -155,7 +155,8 @@ export type UiIconName =
   | 'smile' | 'eye' | 'rotate-left' | 'rotate-right' | 'reset' | 'check' | 'close'
   | 'bag' | 'shop' | 'dice' | 'next' | 'home' | 'restart' | 'pause' | 'gauge'
   | 'auto' | 'sword' | 'shield' | 'heart' | 'star' | 'wave' | 'sell' | 'upgrade'
-  | 'trophy' | 'skull' | 'idle' | 'bounce' | 'walk' | 'run' | 'jump' | 'attack'
+  | 'trophy' | 'skull' | 'gear' | 'music' | 'volume' | 'vibrate' | 'shake'
+  | 'help' | 'trash' | 'save' | 'info' | 'idle' | 'bounce' | 'walk' | 'run' | 'jump' | 'attack'
   | 'hurt' | 'sleep' | 'dance' | 'victory' | 'boot' | 'artifact' | 'clock'
   | 'tab-costume' | 'tab-accessory' | 'tab-colors' | 'tab-effects'
   | 'preview-studio' | 'preview-arena'
@@ -215,6 +216,15 @@ const UI_PATHS: Record<UiIconName, ReactNode> = {
   boot: <path d="M7 3v11l-3 4h16v-3.5H12V3z" />,
   artifact: (<><path d="M12 3l2.2 5.5L20 10l-5.8 1.5L12 17l-2.2-5.5L4 10l5.8-1.5z" /><path d="M12 17v4" /></>),
   clock: (<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>),
+  gear: <path d="M12 2.2l1.7 3.1 3.5-1 1 3.5 3.6 1.7-2.3 2.5 2.3 2.5-3.6 1.7-1 3.5-3.5-1L12 21.8l-1.7-3.1-3.5 1-1-3.5-3.6-1.7L4.5 12 2.2 9.5l3.6-1.7 1-3.5 3.5 1zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" fill="currentColor" fillRule="evenodd" stroke="none" />,
+  music: (<><path d="M9 18V6l10-2v11" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="15" r="2.5" /></>),
+  volume: (<><path d="M4 10v4h3.5L13 19V5L7.5 10z" fill="currentColor" stroke="none" /><path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /></>),
+  vibrate: (<><rect x="8" y="4" width="8" height="16" rx="2.5" /><path d="M4 8v8M20 8v8M2.5 10v4M21.5 10v4" /></>),
+  shake: (<><path d="M3 8l3 4-3 4M21 8l-3 4 3 4M9 5l6 14" /></>),
+  help: (<><circle cx="12" cy="12" r="8.5" /><path d="M9.5 9.2A2.7 2.7 0 0 1 12 7.5c1.5 0 2.7 1 2.7 2.3 0 1.8-2.7 2-2.7 3.7" /><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none" /></>),
+  trash: (<><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5" /></>),
+  save: (<><path d="M5 4h11l3 3v13H5z" /><path d="M8 4v6h8V4M8 20v-6h8v6" /></>),
+  info: (<><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none" /></>),
   /* Custom-menu plush set: stitched plush icons, one family, each choice matches its content */
   'tab-costume': (
     <>

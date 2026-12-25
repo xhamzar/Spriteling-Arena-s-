@@ -423,6 +423,18 @@ export function loadRunSnapshot(storage?: KeyValueStorage | null): RunSaveSnapsh
   };
 }
 
+export function clearPersistentRecords(storage?: KeyValueStorage | null): boolean {
+  const store = storage === undefined ? getBrowserStorage() : storage;
+  if (!store) return false;
+  try {
+    store.removeItem(RECORDS_SAVE_KEY);
+    return true;
+  } catch (err) {
+    console.warn('[Spriteling Arena] Could not clear saved records:', err);
+    return false;
+  }
+}
+
 export function clearRunSnapshot(storage?: KeyValueStorage | null): boolean {
   const store = storage === undefined ? getBrowserStorage() : storage;
   if (!store) return false;

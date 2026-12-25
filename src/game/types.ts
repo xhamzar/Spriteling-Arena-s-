@@ -553,7 +553,7 @@ export interface HudSnapshot {
   lastGoldGain: number;
   lastGoldGainSeq: number;
   combatStatus: CombatStatusLabel;
-  speedMultiplier: 1 | 2 | 3;
+  speedMultiplier: 1 | 2;
   muted: boolean;
   rewardGoldBonus: number;
   rewardOptions: RewardOption[];

@@ -249,7 +249,7 @@ export class CombatEngine {
   // Derived cached stats
   private derivedStats: DerivedPlayerStats;
 
-  private speedMultiplier: 1 | 2 | 3 = 1;
+  private speedMultiplier: 1 | 2 = 1;
   private muted = false;
   private enemiesTotalInWave = 0;
   private rewardOptions: RewardOption[] = [];
@@ -346,15 +346,20 @@ export class CombatEngine {
     }
   }
 
-  public setSpeedMultiplier(speed: 1 | 2 | 3): void {
+  public setSpeedMultiplier(speed: 1 | 2): void {
     this.speedMultiplier = speed;
   }
 
-  public cycleSpeed(): 1 | 2 | 3 {
-    const next: 1 | 2 | 3 =
-      this.speedMultiplier === 1 ? 2 : this.speedMultiplier === 2 ? 3 : 1;
+  public cycleSpeed(): 1 | 2 {
+    const next: 1 | 2 = this.speedMultiplier === 1 ? 2 : 1;
     this.speedMultiplier = next;
     return next;
+  }
+
+  /** Clear lifetime records without touching the current run or Continue save. */
+  public resetRecords(): void {
+    this.records = createDefaultRecords();
+    this.stats.bestWave = this.records.highestWave;
   }
 
   public setMuted(muted: boolean): void {

@@ -32,6 +32,7 @@ interface BattleHUDProps {
   onTogglePause: () => void;
   onCycleSpeed: () => void;
   onToggleMute: () => void;
+  onOpenSettings: () => void;
   onOpenInventory: () => void;
   onCastSkill: () => void;
   onToggleSkillAuto: () => void;
@@ -44,7 +45,7 @@ interface BattleHUDProps {
  */
 export function BattleHUD({
   hud, customization, floatingDamages, impactFlash,
-  onTogglePause, onCycleSpeed, onToggleMute, onOpenInventory,
+  onTogglePause, onCycleSpeed, onToggleMute, onOpenSettings, onOpenInventory,
   onCastSkill, onToggleSkillAuto,
 }: BattleHUDProps) {
   const playerPct = Math.max(0, Math.min(100, (hud.playerHp / Math.max(1, hud.playerMaxHp)) * 100));
@@ -251,6 +252,11 @@ export function BattleHUD({
                 </svg>
               )}
             </button>
+            <button type="button" tabIndex={-1} data-testid="hud-settings-button"
+              aria-label="Buka pengaturan" title="Pengaturan"
+              onClick={blur(onOpenSettings)} className="ui-btn hud-settings-desktop">
+              <UiIcon name="gear" />
+            </button>
             <button type="button" tabIndex={-1} aria-label="Pause game" title="Pause"
               onClick={blur(onTogglePause)} className="ui-btn">
               <UiIcon name="pause" />
@@ -259,7 +265,7 @@ export function BattleHUD({
         </div>
 
         {/* Mobile wave row */}
-        <div className="mt-1.5 flex sm:hidden">
+        <div className="mt-1.5 flex items-center sm:hidden">
           <div className="ui-bar pointer-events-auto flex items-center gap-2 px-3 py-1.5">
             <span className="inline-flex items-center gap-1" title="Wave">
               <UiIcon name={hud.isBossWave ? 'crown' : 'wave'} className="w-4 h-4 text-[#ffd23e]" />
@@ -276,6 +282,11 @@ export function BattleHUD({
                 style={{ backgroundColor: syn.colorHex }} />
             ))}
           </div>
+          <button type="button" tabIndex={-1} data-testid="hud-settings-button-mobile"
+            aria-label="Buka pengaturan" title="Pengaturan"
+            onClick={blur(onOpenSettings)} className="ui-btn pointer-events-auto ml-auto">
+            <UiIcon name="gear" />
+          </button>
         </div>
 
         {activeSynergies.length > 0 && (

@@ -8,6 +8,7 @@ interface StatusModalsProps {
   onResume: () => void;
   onRestart: () => void;
   onMainMenu: () => void;
+  onOpenSettings: () => void;
   onChooseReward: (rewardId: string, openShop: boolean) => void;
 }
 
@@ -18,7 +19,7 @@ function formatDuration(sec: number): string {
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
-export function StatusModals({ hud, onResume, onRestart, onMainMenu, onChooseReward }: StatusModalsProps) {
+export function StatusModals({ hud, onResume, onRestart, onMainMenu, onOpenSettings, onChooseReward }: StatusModalsProps) {
   const dialogRef = useDialogFocus<HTMLDivElement>(hud.phase);
   const scope = {
     className: 'ui-scope fixed inset-0 z-30 flex items-center justify-center bg-[#0a1a38]/70 p-3 sm:p-4',
@@ -50,6 +51,11 @@ export function StatusModals({ hud, onResume, onRestart, onMainMenu, onChooseRew
             <button type="button" onClick={onMainMenu} className="ui-btn"
               aria-label="Main menu" title="Main menu">
               <UiIcon name="home" />
+            </button>
+            <button type="button" onClick={onOpenSettings} className="ui-btn"
+              data-testid="pause-settings-button"
+              aria-label="Buka pengaturan" title="Pengaturan">
+              <UiIcon name="gear" />
             </button>
           </div>
         </div>

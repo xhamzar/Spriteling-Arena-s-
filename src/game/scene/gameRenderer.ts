@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SoundEngine } from '../audio';
+import {
+  DEFAULT_SETTINGS,
+  sanitizeSettings,
+  type GameSettings,
+} from '../settings';
 import { CombatEngine } from '../combatEngine';
 import { getCharacterById, getDefaultCustomization } from '../data/characters';
 import type { CharacterCustomization, PlushAnimationState } from '../data/customization';
@@ -154,17 +159,21 @@ export class GameRenderer {
   private contextLost = false;
   private unsubscribeEngine: (() => void) | null = null;
   private resizeObserver: ResizeObserver | null = null;
+  private settings: GameSettings;
+  private settingsOpen = false;
 
   constructor(
     mountEl: HTMLElement,
     engine: CombatEngine,
     sound: SoundEngine,
     callbacks: GameRendererCallbacks,
+    settings: GameSettings = DEFAULT_SETTINGS,
   ) {
     this.mountEl = mountEl;
     this.engine = engine;
     this.sound = sound;
     this.callbacks = callbacks;
+    this.settings = sanitizeSettings(settings);
     this.isSoftwareGl = detectSoftwareWebGL();
 
     this.initScene();
@@ -179,7 +188,7 @@ export class GameRenderer {
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 0.86;
-      renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(this.getPixelRatio());
       renderer.shadowMap.enabled = !this.isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -227,8 +236,11 @@ export class GameRenderer {
 
       const keyLight = new THREE.DirectionalLight(0xfff5e0, 1.38);
       keyLight.position.set(10, 19, 13);
-      keyLight.castShadow = true;
-      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.castShadow = !this.isSoftwareGl && this.settings.graphicsQuality !== 'low';
+      keyLight.shadow.mapSize.set(
+        this.settings.graphicsQuality === 'medium' ? 512 : 1024,
+        this.settings.graphicsQuality === 'medium' ? 512 : 1024,
+      );
       const d = 14;
       keyLight.shadow.camera.left = -d;
       keyLight.shadow.camera.right = d;
@@ -270,6 +282,7 @@ export class GameRenderer {
       scene.add(this.basicAttackFx.container);
 
       this.unsubscribeEngine = this.engine.onEvent(this.handleCombatEvent);
+      this.applyGraphicsQuality();
 
       if (!this.isSoftwareGl) {
         renderer.compile(scene, this.camera);
@@ -288,6 +301,107 @@ export class GameRenderer {
       this.arenaError =
         err instanceof Error ? err.message : 'WebGL renderer could not be initialized.';
       this.callbacks.onHudUpdate(this.engine.getHudSnapshot(this.arenaError));
+    }
+  }
+
+  public applySettings(settings: GameSettings): void {
+    this.settings = sanitizeSettings(settings);
+    if (this.settings.cameraShake === 'off') {
+      this.trauma = 0;
+      this.cameraRoll = 0;
+    }
+    this.applyGraphicsQuality();
+  }
+
+  public setSettingsOpen(open: boolean): void {
+    this.settingsOpen = open;
+    this.updateSettingsDataset();
+  }
+
+  private getPixelRatio(): number {
+    if (this.isSoftwareGl) return 1;
+    const cap =
+      this.settings.graphicsQuality === 'low'
+        ? 1
+        : this.settings.graphicsQuality === 'medium'
+          ? 1.5
+          : 2;
+    return Math.min(window.devicePixelRatio || 1, cap);
+  }
+
+  private getParticleScale(): number {
+    return this.settings.graphicsQuality === 'low'
+      ? 0.35
+      : this.settings.graphicsQuality === 'medium'
+        ? 0.65
+        : 1;
+  }
+
+  private applyGraphicsQuality(): void {
+    if (!this.renderer) return;
+    const width = Math.max(1, this.mountEl.clientWidth || window.innerWidth);
+    const height = Math.max(1, this.mountEl.clientHeight || window.innerHeight);
+    this.renderer.setPixelRatio(this.getPixelRatio());
+    this.renderer.setSize(width, height);
+    this.updateCameraFrustum(width, height);
+
+    if (this.keyLight) {
+      const quality = this.settings.graphicsQuality;
+      this.keyLight.castShadow = !this.isSoftwareGl && quality !== 'low';
+      const shadowSize = quality === 'medium' ? 512 : 1024;
+      if (this.keyLight.shadow.mapSize.x !== shadowSize) {
+        this.keyLight.shadow.mapSize.set(shadowSize, shadowSize);
+        this.keyLight.shadow.map?.dispose();
+        this.keyLight.shadow.map = null;
+      }
+    }
+
+    if (this.arena?.floatingMotes) {
+      const quality = this.settings.graphicsQuality;
+      this.arena.floatingMotes.visible = quality !== 'low';
+      this.arena.floatingMotes.geometry.setDrawRange(
+        0,
+        quality === 'low' ? 0 : quality === 'medium' ? 24 : 40,
+      );
+    }
+    this.updateSettingsDataset();
+  }
+
+  private updateSettingsDataset(): void {
+    const canvas = this.renderer?.domElement;
+    if (!canvas) return;
+    canvas.dataset.graphicsQuality = this.settings.graphicsQuality;
+    canvas.dataset.pixelRatio = String(this.renderer?.getPixelRatio() ?? this.getPixelRatio());
+    canvas.dataset.shadows =
+      this.keyLight?.castShadow && !this.isSoftwareGl ? 'on' : 'off';
+    canvas.dataset.particleScale = String(this.getParticleScale());
+    canvas.dataset.cameraShake = this.settings.cameraShake;
+    canvas.dataset.damageNumbers = this.settings.damageNumbers ? 'on' : 'off';
+    canvas.dataset.vibration = this.settings.vibration ? 'on' : 'off';
+    canvas.dataset.settingsOpen = this.settingsOpen ? 'true' : 'false';
+  }
+
+  private spawnParticles(
+    x: number,
+    y: number,
+    z: number,
+    count: number,
+    colorHex: number,
+    speed = 4.2,
+    scale = 1,
+    gravity = 9,
+  ): void {
+    if (!this.particlePool) return;
+    const scaledCount = Math.max(1, Math.round(count * this.getParticleScale()));
+    this.particlePool.spawnBurst(x, y, z, scaledCount, colorHex, speed, scale, gravity);
+  }
+
+  private vibrate(pattern: number | number[]): void {
+    if (!this.settings.vibration) return;
+    try {
+      navigator.vibrate?.(pattern);
+    } catch {
+      // Vibration is best-effort; unsupported browsers simply stay silent.
     }
   }
 
@@ -466,7 +580,7 @@ export class GameRenderer {
       return base * this.previewZoom;
     }
     if (phase === GamePhase.MAIN_MENU) {
-      return aspect < 0.8 ? 10.6 : 8.8;
+      return (aspect < 0.8 ? 10.6 : 8.8) + (this.settingsOpen ? (this.mountEl.clientHeight <= 700 ? 2.8 : 1.6) : 0);
     }
     const base = aspect < 0.72 ? 23.0 : aspect < 1.0 ? 19.6 : 16.4;
     // Dynamic forward/backward camera punch clamped safely
@@ -488,7 +602,7 @@ export class GameRenderer {
     const width = Math.max(1, this.mountEl.clientWidth || window.innerWidth);
     const height = Math.max(1, this.mountEl.clientHeight || window.innerHeight);
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.getPixelRatio());
     this.updateCameraFrustum(width, height);
     if (this.scene && this.camera && !this.contextLost) {
       this.renderer.render(this.scene, this.camera);
@@ -505,7 +619,7 @@ export class GameRenderer {
 
     switch (event.type) {
       case 'unit_spawned':
-        this.particlePool.spawnBurst(x, 0.5, z, 14, 0xb784ff, 3.4, 1.05, 5.0);
+        this.spawnParticles(x, 0.5, z, 14, 0xb784ff, 3.4, 1.05, 5.0);
         break;
       case 'unit_attack_windup':
         if (event.team === Team.ENEMY) {
@@ -530,12 +644,13 @@ export class GameRenderer {
         const isPlayerHurt = event.team === Team.PLAYER;
         const isCrit = Boolean(event.isCrit);
         this.sound.playHit(isCrit, isPlayerHurt);
+        if (isPlayerHurt) this.vibrate(18);
         if (!event.isDoT) {
           this.basicAttackFx.spawnImpact(
             x, z, event.element ?? 'Enemy', isCrit,
           );
         }
-        this.particlePool.spawnBurst(
+        this.spawnParticles(
           x,
           0.95,
           z,
@@ -561,24 +676,25 @@ export class GameRenderer {
       case 'unit_died':
         if (event.team === Team.ENEMY) {
           this.sound.playEnemyDefeated();
-          this.particlePool.spawnBurst(x, 0.85, z, 26, 0xb784ff, 5.4, 1.25, 6.5);
+          this.spawnParticles(x, 0.85, z, 26, 0xb784ff, 5.4, 1.25, 6.5);
           this.skillVfx.spawnStarFlare(x, 0.9, z, 0xd8aaff, 2.2, 0.24, 0.85, false);
           this.trauma = Math.min(1, this.trauma + 0.28);
         } else {
-          this.particlePool.spawnBurst(x, 0.9, z, 30, elemHex, 5.8, 1.3, 6.0);
+          this.spawnParticles(x, 0.9, z, 30, elemHex, 5.8, 1.3, 6.0);
           this.trauma = 0.9;
+          this.vibrate([55, 35, 55]);
         }
         break;
       case 'heal_applied':
         if (event.amount && event.amount > 0) {
-          this.particlePool.spawnBurst(x, 0.9, z, 12, 0x66db6e, 2.6, 0.82, -2.2);
+          this.spawnParticles(x, 0.9, z, 12, 0x66db6e, 2.6, 0.82, -2.2);
           this.skillVfx.spawnStarFlare(x, 1.2, z, 0x7ef58a, 1.5, 0.26, 0.65, true);
           this.emitFloatingNumber(x, 2.15, z, event.amount, false, false, true);
         }
         break;
       case 'aoe_explosion':
         this.skillVfx.spawnImpactCross(x, z, event.radius ?? 2.8, 0xff7b29, 0xffe066, false);
-        this.particlePool.spawnBurst(x, 0.7, z, 24, 0xff7b29, 5.8, 1.24, 2.5);
+        this.spawnParticles(x, 0.7, z, 24, 0xff7b29, 5.8, 1.24, 2.5);
         this.triggerImpactLight(x, z, 0xff7b29, 13);
         this.trauma = Math.min(1, this.trauma + 0.36);
         this.cameraZoomTarget = -1.9;
@@ -622,6 +738,7 @@ export class GameRenderer {
         const style = event.vfxStyle ?? 'meteor';
         this.sound.playHit(true, false);
         this.sound.playFireCast(true);
+        this.vibrate(16);
         this.skillVfx.triggerUltimateBurst(x, z, radius, primary, secondary, style);
         // Particle budget per ultimate stays <= ~30 total (pool + sprites).
         // Motion language differs: embers/chips burst, droplets fling up,
@@ -637,8 +754,8 @@ export class GameRenderer {
           eclipse: { n: 8, speed: 2.6, scale: 0.95, gravity: -1.2 },
         };
         const plan = particlePlan[style] ?? particlePlan.meteor;
-        this.particlePool.spawnBurst(x, 1.0, z, plan.n, primary, plan.speed, plan.scale, plan.gravity);
-        this.particlePool.spawnBurst(x, 1.3, z, Math.round(plan.n * 0.45), secondary, plan.speed * 0.72, plan.scale * 0.85, plan.gravity);
+        this.spawnParticles(x, 1.0, z, plan.n, primary, plan.speed, plan.scale, plan.gravity);
+        this.spawnParticles(x, 1.3, z, Math.round(plan.n * 0.45), secondary, plan.speed * 0.72, plan.scale * 0.85, plan.gravity);
         // Reuse the single existing impact light; Umbra dims instead
         if (style === 'eclipse') {
           this.skyMoodTimer = Math.max(this.skyMoodTimer, 1.05);
@@ -669,20 +786,22 @@ export class GameRenderer {
       }
       case 'level_up': {
         this.sound.playWaveClear();
+        this.vibrate([18, 35, 18]);
         const px = this.engine.getPrimaryPlayer()?.x ?? 0;
         const pz = this.engine.getPrimaryPlayer()?.z ?? 0;
         this.skillVfx.spawnRuneCircle(px, pz, 3.6, 0xffdf5c, 1.0, 2.8, 0.45, 1.08, 0.1);
         this.skillVfx.spawnSkyPillar(px, pz, 1.8, 0xffdf5c, 0xffffff, 11, 0.55);
         this.skillVfx.spawnStarFlare(px, 1.5, pz, 0xfff5a8, 3.4, 0.42, 0.9, false);
         this.skillVfx.spawnShockwave(px, pz, 3.8, 0xffdf5c, 0xffffff, 2, 0.14, true);
-        this.particlePool.spawnBurst(px, 1.2, pz, 30, 0xffdf5c, 5.2, 1.15, -1.8);
+        this.spawnParticles(px, 1.2, pz, 30, 0xffdf5c, 5.2, 1.15, -1.8);
         this.triggerImpactLight(px, pz, 0xffdf5c, 16);
         break;
       }
       case 'boss_spawned':
         this.sound.playWaveClear();
+        this.vibrate([30, 35, 30]);
         this.skillVfx.triggerUltimateBurst(x, z, 4.4, 0xff5eb4, 0xffca4a, 'eclipse');
-        this.particlePool.spawnBurst(x, 1.3, z, 20, 0xff5eb4, 5.4, 1.25, 3.0);
+        this.spawnParticles(x, 1.3, z, 20, 0xff5eb4, 5.4, 1.25, 3.0);
         this.triggerImpactLight(x, z, 0xff5eb4, 22);
         this.skyMoodTimer = Math.max(this.skyMoodTimer, 0.85);
         this.cameraZoomTarget = -2.8;
@@ -695,7 +814,7 @@ export class GameRenderer {
       case 'boss_phase_changed':
         this.sound.playEnemyWindup();
         this.skillVfx.triggerUltimateBurst(x, z, 4.8, 0xffca4a, 0xff4c98, 'eclipse');
-        this.particlePool.spawnBurst(x, 1.4, z, 20, 0xffca4a, 5.6, 1.25, 2.0);
+        this.spawnParticles(x, 1.4, z, 20, 0xffca4a, 5.6, 1.25, 2.0);
         this.triggerImpactLight(x, z, 0xffca4a, 22);
         this.skyMoodTimer = Math.max(this.skyMoodTimer, 0.68);
         this.cameraZoomTarget = 2.2;
@@ -705,8 +824,9 @@ export class GameRenderer {
         break;
       case 'boss_slam':
         this.sound.playHit(true, false);
+        this.vibrate([35, 30, 35]);
         this.skillVfx.triggerUltimateBurst(x, z, event.radius ?? 3.8, 0xff4c98, 0xffca4a, 'quake');
-        this.particlePool.spawnBurst(x, 0.35, z, 20, 0xff4c98, 5.8, 1.2, 3.5);
+        this.spawnParticles(x, 0.35, z, 20, 0xff4c98, 5.8, 1.2, 3.5);
         this.triggerImpactLight(x, z, 0xff4c98, 20);
         this.cameraZoomTarget = 2.4;
         this.cameraZoomHoldTimer = 0.3;
@@ -717,7 +837,7 @@ export class GameRenderer {
       case 'reward_applied':
         this.sound.playUiClick();
         if (event.amount && event.amount > 0) {
-          this.particlePool.spawnBurst(x, 1.0, z, 16, 0x66db6e, 3.8, 1.05, -2.5);
+          this.spawnParticles(x, 1.0, z, 16, 0x66db6e, 3.8, 1.05, -2.5);
           this.skillVfx.spawnStarFlare(x, 1.4, z, 0x7ef58a, 2.0, 0.3, 0.8, false);
           this.emitFloatingNumber(x, 2.2, z, event.amount, false, false, true);
         }
@@ -725,13 +845,15 @@ export class GameRenderer {
       case 'wave_cleared':
       case 'battle_victory':
         this.sound.playWaveClear();
+        if (event.type === 'battle_victory') this.vibrate([25, 45, 25, 45, 55]);
         this.skillVfx.spawnStarFlare(0, 2.0, 0, 0x8ef09c, 4.2, 0.45, 0.9, false);
         this.skillVfx.spawnShockwave(0, 0, 5.2, 0x66db6e, 0xffdf5c, 2, 0.14, true);
-        this.particlePool.spawnBurst(0, 1.5, 0, 36, 0x66db6e, 6.2, 1.25, 4.5);
+        this.spawnParticles(0, 1.5, 0, 36, 0x66db6e, 6.2, 1.25, 4.5);
         this.triggerImpactLight(0, 0, 0x66db6e, 14);
         break;
       case 'battle_defeat':
         this.sound.playDefeat();
+        this.vibrate([65, 40, 65]);
         break;
     }
   };
@@ -740,7 +862,16 @@ export class GameRenderer {
     if (!this.impactLight) return;
     this.impactLight.position.set(x, 2.6, z);
     this.impactLight.color.setHex(colorHex);
-    this.impactLightIntensity = Math.max(this.impactLightIntensity, intensity);
+    const qualityScale =
+      this.settings.graphicsQuality === 'low'
+        ? 0.5
+        : this.settings.graphicsQuality === 'medium'
+          ? 0.78
+          : 1;
+    this.impactLightIntensity = Math.max(
+      this.impactLightIntensity,
+      intensity * qualityScale,
+    );
     this.impactLight.intensity = this.impactLightIntensity;
   }
 
@@ -753,6 +884,7 @@ export class GameRenderer {
     isPlayerHurt: boolean,
     isHeal: boolean,
   ): void {
+    if (!this.settings.damageNumbers) return;
     const width = this.mountEl.clientWidth || window.innerWidth;
     const height = this.mountEl.clientHeight || window.innerHeight;
     _projVec.set(x, y, z).project(this.camera);
@@ -882,13 +1014,13 @@ export class GameRenderer {
       const prev = this.prevSpecialProgress.get(unitId) ?? 0;
       if (frame.started) {
         if (frame.kind === 'roll' || frame.kind === 'dashslide') {
-          this.particlePool.spawnBurst(unit.x, 0.22, unit.z, 6, 0xd8c9a8, 2.2, 0.8, 3.5);
+          this.spawnParticles(unit.x, 0.22, unit.z, 6, 0xd8c9a8, 2.2, 0.8, 3.5);
         } else if (frame.kind === 'dizzy') {
-          this.particlePool.spawnBurst(unit.x, 1.95 * scale, unit.z, 6, 0xffd23e, 1.6, 0.75, -1.2);
+          this.spawnParticles(unit.x, 1.95 * scale, unit.z, 6, 0xffd23e, 1.6, 0.75, -1.2);
         } else if (frame.kind === 'stomp') {
-          this.particlePool.spawnBurst(unit.x, 0.2, unit.z, 8, 0x9a7b4f, 2.6, 0.85, 3.2);
+          this.spawnParticles(unit.x, 0.2, unit.z, 8, 0x9a7b4f, 2.6, 0.85, 3.2);
         } else if (frame.kind === 'roar') {
-          this.particlePool.spawnBurst(unit.x, 2.6 * scale, unit.z, 8, 0xffc84a, 3.0, 0.9, 1.2);
+          this.spawnParticles(unit.x, 2.6 * scale, unit.z, 8, 0xffc84a, 3.0, 0.9, 1.2);
         } else if (frame.kind === 'cheer' || frame.kind === 'spin') {
           const col = frame.variant === EnemyArchetype.RANGED
             ? 0x7be0ff
@@ -897,19 +1029,19 @@ export class GameRenderer {
               : new THREE.Color(
                   getCharacterById(this.activeSpritelingId).elementColorHex,
                 ).getHex();
-          this.particlePool.spawnBurst(unit.x, 1.5 * scale, unit.z, 6, col, 2.6, 0.8, 2.0);
+          this.spawnParticles(unit.x, 1.5 * scale, unit.z, 6, col, 2.6, 0.8, 2.0);
         }
       }
       // Landing dust when a flip/roll completes its rotation.
       if (frame.kind === 'stomp' && prev < 0.66 && frame.progress >= 0.66) {
-        this.particlePool.spawnBurst(unit.x, 0.18, unit.z, 8, 0xd8c9a8, 3.0, 0.8, 3.5);
+        this.spawnParticles(unit.x, 0.18, unit.z, 8, 0xd8c9a8, 3.0, 0.8, 3.5);
       }
       if (
         (frame.kind === 'backflip' || frame.kind === 'roll') &&
         prev < 0.88 &&
         frame.progress >= 0.88
       ) {
-        this.particlePool.spawnBurst(unit.x, 0.18, unit.z, 5, 0xd8c9a8, 2.0, 0.75, 3.5);
+        this.spawnParticles(unit.x, 0.18, unit.z, 5, 0xd8c9a8, 2.0, 0.75, 3.5);
       }
       this.prevSpecialProgress.set(unitId, frame.progress);
     });
@@ -941,20 +1073,20 @@ export class GameRenderer {
     const fwdX = Math.sin(this.previewRotationY);
     const fwdZ = Math.cos(this.previewRotationY);
     if (anim === 'roll') {
-      fire(0.08, () => this.particlePool.spawnBurst(0, 0.2, 0, 5, 0xd8c9a8, 2.0, 0.75, 3.5));
-      fire(0.72, () => this.particlePool.spawnBurst(fwdX * 1.55, 0.18, fwdZ * 1.55, 5, 0xd8c9a8, 2.0, 0.75, 3.5));
-      fire(1.72, () => this.particlePool.spawnBurst(0, 0.18, 0, 5, 0xd8c9a8, 2.0, 0.75, 3.5));
+      fire(0.08, () => this.spawnParticles(0, 0.2, 0, 5, 0xd8c9a8, 2.0, 0.75, 3.5));
+      fire(0.72, () => this.spawnParticles(fwdX * 1.55, 0.18, fwdZ * 1.55, 5, 0xd8c9a8, 2.0, 0.75, 3.5));
+      fire(1.72, () => this.spawnParticles(0, 0.18, 0, 5, 0xd8c9a8, 2.0, 0.75, 3.5));
     } else if (anim === 'dashslide') {
-      fire(0.03, () => this.particlePool.spawnBurst(0, 0.2, 0, 6, 0xd8c9a8, 2.4, 0.8, 3.5));
+      fire(0.03, () => this.spawnParticles(0, 0.2, 0, 6, 0xd8c9a8, 2.4, 0.8, 3.5));
     } else if (anim === 'dizzy') {
-      fire(0.05, () => this.particlePool.spawnBurst(0, 2.0, 0, 6, 0xffd23e, 1.6, 0.75, -1.2));
+      fire(0.05, () => this.spawnParticles(0, 2.0, 0, 6, 0xffd23e, 1.6, 0.75, -1.2));
     } else if (anim === 'cheer' || anim === 'spin') {
       const col = new THREE.Color(
         getCharacterById(this.activeSpritelingId).elementColorHex,
       ).getHex();
-      fire(0.05, () => this.particlePool.spawnBurst(0, 1.6, 0, 6, col, 2.6, 0.8, 2.0));
+      fire(0.05, () => this.spawnParticles(0, 1.6, 0, 6, col, 2.6, 0.8, 2.0));
     } else if (anim === 'backflip') {
-      fire(0.68, () => this.particlePool.spawnBurst(0, 0.18, 0, 5, 0xd8c9a8, 2.0, 0.75, 3.5));
+      fire(0.68, () => this.spawnParticles(0, 0.18, 0, 5, 0xd8c9a8, 2.0, 0.75, 3.5));
     }
     if (this.studioCuesFired.size > 64) this.studioCuesFired.clear();
   }
@@ -1000,9 +1132,10 @@ export class GameRenderer {
       // so on short webviews, so lift the plush into the ring instead of
       // letting the HP bar cover its face. Menu camera only; desktop and
       // gameplay framing unchanged.
-      const lift = width <= 600
-        ? THREE.MathUtils.clamp(1.05 - (height - 640) * (0.7 / 204), 0.3, 1.05)
-        : 0;
+      const lift =
+        (width <= 600
+          ? THREE.MathUtils.clamp(1.05 - (height - 640) * (0.7 / 204), 0.3, 1.05)
+          : 0) + (this.settingsOpen ? (height <= 700 ? 2.35 : 0.85) : 0);
       _desiredCamPos.set(Math.sin(orbitAngle) * 14, 8.6 - lift, Math.cos(orbitAngle) * 14);
       _desiredLook.set(0, 0.95 - lift, -0.2);
     } else if (phase === GamePhase.CHARACTER_SELECT) {
@@ -1050,8 +1183,9 @@ export class GameRenderer {
       targetX = THREE.MathUtils.lerp(targetX, this.cameraFocusX, this.cameraFocusWeight);
       targetZ = THREE.MathUtils.lerp(targetZ, this.cameraFocusZ, this.cameraFocusWeight);
 
-      _desiredLook.set(targetX, 0.75, targetZ - 0.3);
-      _desiredCamPos.set(targetX + 15.0, 15.8, targetZ + 16.0);
+      const settingsLift = this.settingsOpen ? 0.75 : 0;
+      _desiredLook.set(targetX, 0.75 - settingsLift, targetZ - 0.3);
+      _desiredCamPos.set(targetX + 15.0, 15.8 - settingsLift, targetZ + 16.0);
     }
 
     const dampSpeed = phase === GamePhase.CHARACTER_SELECT ? 10.5 : 8.2;
@@ -1059,18 +1193,27 @@ export class GameRenderer {
     this.camera.position.lerp(_desiredCamPos, alpha);
     _camTarget.lerp(_desiredLook, alpha);
 
+    const shakeFactor =
+      this.settings.cameraShake === 'off'
+        ? 0
+        : this.settings.cameraShake === 'reduced'
+          ? 0.35
+          : 1;
     let shakeX = 0;
     let shakeY = 0;
-    if (this.trauma > 0.001) {
-      const mag = this.trauma * this.trauma * 0.62;
+    if (shakeFactor === 0) {
+      this.trauma = 0;
+      this.cameraRoll = 0;
+    } else if (this.trauma > 0.001) {
+      const mag = this.trauma * this.trauma * 0.62 * shakeFactor;
       shakeX = (Math.random() * 2 - 1) * mag;
       shakeY = (Math.random() * 2 - 1) * mag;
       this.trauma = Math.max(0, this.trauma - dt * 2.25);
     }
 
     this.camera.lookAt(_camTarget.x + shakeX, _camTarget.y + shakeY, _camTarget.z);
-    if (Math.abs(this.cameraRoll) > 0.0005) {
-      this.camera.rotateZ(this.cameraRoll);
+    if (Math.abs(this.cameraRoll * shakeFactor) > 0.0005) {
+      this.camera.rotateZ(this.cameraRoll * shakeFactor);
     }
     this.keyLight.target.position.set(_camTarget.x, 0, _camTarget.z);
     this.keyLight.target.updateMatrixWorld();
@@ -1091,7 +1234,7 @@ export class GameRenderer {
     const fwdZ = Math.cos(player.rotationY);
     const rightX = Math.cos(player.rotationY);
     const rightZ = -Math.sin(player.rotationY);
-    this.particlePool.spawnBurst(
+    this.spawnParticles(
       player.x + fwdX * 0.55 + rightX * 0.48,
       1.05,
       player.z + fwdZ * 0.55 + rightZ * 0.48,
@@ -1125,7 +1268,7 @@ export class GameRenderer {
 
     const angle = Math.random() * Math.PI * 2;
     const rad = fx === 'walking_trail' ? 0.55 + Math.random() * 0.4 : 1.02 + Math.random() * 0.35;
-    this.particlePool.spawnBurst(
+    this.spawnParticles(
       player.x + Math.cos(angle) * rad,
       fx === 'walking_trail' ? 0.22 : 0.95 + Math.random() * 0.45,
       player.z + Math.sin(angle) * rad,

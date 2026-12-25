@@ -4,6 +4,7 @@ import { CustomizationStudio } from './components/CustomizationStudio';
 import { EquipmentInventoryModal } from './components/EquipmentInventoryModal';
 import { LevelUpModal } from './components/LevelUpModal';
 import { MainMenu } from './components/MainMenu';
+import { SettingsSheet } from './components/SettingsSheet';
 import { ShopModal } from './components/ShopModal';
 import { StatusModals } from './components/StatusModals';
 import { SoundEngine } from './game/audio';
@@ -16,6 +17,7 @@ import {
   type PlushAnimationState,
 } from './game/data/customization';
 import {
+  clearPersistentRecords,
   clearRunSnapshot,
   loadPersistentRecords,
   loadRunSnapshot,
@@ -23,6 +25,12 @@ import {
   saveRunSnapshot,
 } from './game/saveSystem';
 import { getSignatureSkill } from './game/data/skillData';
+import {
+  loadSettings,
+  sanitizeSettings,
+  saveSettings,
+  type GameSettings,
+} from './game/settings';
 import { GameRenderer } from './game/scene/gameRenderer';
 import type { SpecialKind } from './game/scene/plushMotion';
 import {
@@ -48,6 +56,9 @@ export default function App() {
     Record<string, CharacterCustomization>
   >(() => loadSavedCustomizations());
 
+  const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsResumeRef = useRef(false);
   const [previewAnimation, setPreviewAnimation] = useState<PlushAnimationState>('idle');
   const [previewMode, setPreviewMode] = useState<'studio' | 'ingame'>('studio');
   const [inventoryOpen, setInventoryOpen] = useState(false);
@@ -55,6 +66,8 @@ export default function App() {
 
   const [hud, setHud] = useState<HudSnapshot>(() => {
     const tempEngine = new CombatEngine();
+    tempEngine.setSpeedMultiplier(settings.battleSpeed);
+    tempEngine.setMuted(settings.muted);
     tempEngine.setRecords(loadPersistentRecords());
     const saved = loadRunSnapshot();
     tempEngine.setHasSavedRun(Boolean(saved));
@@ -108,11 +121,13 @@ export default function App() {
     if (!mountEl) return;
 
     const engine = new CombatEngine();
+    engine.setSpeedMultiplier(settings.battleSpeed);
+    engine.setMuted(settings.muted);
     engine.setRecords(loadPersistentRecords());
     const savedRun = loadRunSnapshot();
     engine.setHasSavedRun(Boolean(savedRun));
 
-    const sound = new SoundEngine();
+    const sound = new SoundEngine(settings);
 
     engineRef.current = engine;
     soundRef.current = sound;
@@ -154,7 +169,7 @@ export default function App() {
           setImpactFlash((curr) => (curr && curr.seq === seq ? null : curr));
         }, 480);
       },
-    });
+    }, settings);
     rendererRef.current = renderer;
 
     const savedLook = loadSavedCustomizations();
@@ -278,6 +293,80 @@ export default function App() {
     soundRef.current?.playUiClick();
   }, []);
 
+  const applySettings = useCallback((nextSettings: GameSettings) => {
+    const clean = sanitizeSettings(nextSettings);
+    setSettings(clean);
+    saveSettings(clean);
+    engineRef.current?.setSpeedMultiplier(clean.battleSpeed);
+    engineRef.current?.setMuted(clean.muted);
+    soundRef.current?.setSettings(clean);
+    rendererRef.current?.applySettings(clean);
+    if (!clean.damageNumbers) setFloatingDamages([]);
+    rendererRef.current?.syncNow();
+    return clean;
+  }, []);
+
+  const handleChangeSettings = useCallback(
+    (patch: Partial<GameSettings>) => {
+      soundRef.current?.unlock();
+      const next = applySettings({ ...settings, ...patch });
+      if (patch.vibration === true && !settings.vibration) {
+        try {
+          navigator.vibrate?.(18);
+        } catch {
+          // Unsupported browsers simply do not vibrate.
+        }
+      }
+      if ((patch.muted === false && settings.muted) || (patch.sfxEnabled === true && !settings.sfxEnabled)) {
+        soundRef.current?.playUiClick();
+      }
+      return next;
+    },
+    [applySettings, settings],
+  );
+
+  const handleOpenSettings = useCallback(() => {
+    soundRef.current?.unlock();
+    soundRef.current?.playUiClick();
+    const engine = engineRef.current;
+    if (engine?.isBattlePhase()) {
+      engine.pause();
+      settingsResumeRef.current = true;
+    } else {
+      settingsResumeRef.current = false;
+    }
+    setSettingsOpen(true);
+    rendererRef.current?.setSettingsOpen(true);
+    rendererRef.current?.syncNow();
+  }, []);
+
+  const handleCloseSettings = useCallback(() => {
+    setSettingsOpen(false);
+    rendererRef.current?.setSettingsOpen(false);
+    if (settingsResumeRef.current && engineRef.current?.getPhase() === GamePhase.PAUSED) {
+      engineRef.current.resume();
+    }
+    settingsResumeRef.current = false;
+    rendererRef.current?.syncNow();
+    soundRef.current?.unlock();
+    soundRef.current?.playUiClick();
+  }, []);
+
+  const handleResetRecords = useCallback((): boolean => {
+    if (!clearPersistentRecords()) return false;
+    engineRef.current?.resetRecords();
+    rendererRef.current?.syncNow();
+    return true;
+  }, []);
+
+  const handleDeleteSavedRun = useCallback((): boolean => {
+    if (!clearRunSnapshot()) return false;
+    setSavedRunWave(null);
+    engineRef.current?.setHasSavedRun(false);
+    rendererRef.current?.syncNow();
+    return true;
+  }, []);
+
   const handleOpenCustomization = useCallback(() => {
     unlockAndClick();
     setInventoryOpen(false);
@@ -392,17 +481,16 @@ export default function App() {
 
   const handleCycleSpeed = useCallback(() => {
     unlockAndClick();
-    engineRef.current?.cycleSpeed();
-    rendererRef.current?.syncNow();
-  }, [unlockAndClick]);
+    const nextSpeed = engineRef.current?.cycleSpeed() ?? (settings.battleSpeed === 1 ? 2 : 1);
+    applySettings({ ...settings, battleSpeed: nextSpeed });
+  }, [applySettings, settings, unlockAndClick]);
 
   const handleToggleMute = useCallback(() => {
     soundRef.current?.unlock();
-    const nextMuted = engineRef.current?.toggleMute() ?? false;
-    soundRef.current?.setMuted(nextMuted);
+    const nextMuted = !settings.muted;
+    applySettings({ ...settings, muted: nextMuted });
     if (!nextMuted) soundRef.current?.playUiClick();
-    rendererRef.current?.syncNow();
-  }, []);
+  }, [applySettings, settings]);
 
   const handleCastSkill = useCallback(() => {
     soundRef.current?.unlock();
@@ -535,6 +623,7 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (settingsOpen) return;
       const engine = engineRef.current;
       if (!engine) return;
       const phase = engine.getPhase();
@@ -588,9 +677,8 @@ export default function App() {
         return;
       }
 
-      if (engine.isBattlePhase() && (e.key === '1' || e.key === '2' || e.key === '3')) {
-        engine.setSpeedMultiplier(Number(e.key) as 1 | 2 | 3);
-        rendererRef.current?.syncNow();
+      if (engine.isBattlePhase() && (e.key === '1' || e.key === '2')) {
+        handleChangeSettings({ battleSpeed: Number(e.key) as 1 | 2 });
       }
     };
 
@@ -604,7 +692,9 @@ export default function App() {
     handleOpenInventory,
     handleCloseInventory,
     handleCastSkill,
+    handleChangeSettings,
     inventoryOpen,
+    settingsOpen,
   ]);
 
   const showBattleHud =
@@ -654,8 +744,9 @@ export default function App() {
           selectedCharacterId={hud.selectedCharacterId}
           customization={activeCustomization}
           records={hud.records}
-          muted={hud.muted}
+          muted={settings.muted}
           onToggleMute={handleToggleMute}
+          onOpenSettings={handleOpenSettings}
           playerHp={hud.playerHp}
           playerMaxHp={hud.playerMaxHp}
         />
@@ -685,11 +776,12 @@ export default function App() {
         <BattleHUD
           hud={hud}
           customization={activeCustomization}
-          floatingDamages={floatingDamages}
+          floatingDamages={settings.damageNumbers ? floatingDamages : []}
           impactFlash={impactFlash}
           onTogglePause={handleTogglePause}
           onCycleSpeed={handleCycleSpeed}
           onToggleMute={handleToggleMute}
+          onOpenSettings={handleOpenSettings}
           onOpenInventory={handleOpenInventory}
           onCastSkill={handleCastSkill}
           onToggleSkillAuto={handleToggleSkillAuto}
@@ -734,7 +826,21 @@ export default function App() {
           onResume={handleTogglePause}
           onRestart={handleStartBattle}
           onMainMenu={handleReturnToMenu}
+          onOpenSettings={handleOpenSettings}
           onChooseReward={handleChooseReward}
+        />
+      )}
+
+      {settingsOpen && (
+        <SettingsSheet
+          settings={settings}
+          selectedCharacterId={hud.selectedCharacterId}
+          customization={activeCustomization}
+          hasSavedRun={Boolean(savedRunWave)}
+          onChange={handleChangeSettings}
+          onClose={handleCloseSettings}
+          onResetRecords={handleResetRecords}
+          onDeleteSave={handleDeleteSavedRun}
         />
       )}
     </main>

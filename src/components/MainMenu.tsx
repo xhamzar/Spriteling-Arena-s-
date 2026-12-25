@@ -4,6 +4,8 @@ import type { CharacterCustomization } from '../game/data/customization';
 import type { PersistentRecords } from '../game/types';
 import { PlushPortraitSvg } from './PlushPortraitSvg';
 import { GameIcon } from './ItemIcons';
+import { UiIcon } from './Icons';
+import { GAME_VERSION_MARKER } from '../game/settings';
 
 interface MainMenuProps {
   bestWave: number;
@@ -17,6 +19,7 @@ interface MainMenuProps {
   records?: PersistentRecords;
   muted?: boolean;
   onToggleMute?: () => void;
+  onOpenSettings?: () => void;
   playerHp?: number;
   playerMaxHp?: number;
 }
@@ -39,6 +42,7 @@ export function MainMenu({
   records,
   muted = false,
   onToggleMute,
+  onOpenSettings,
   playerHp,
   playerMaxHp,
 }: MainMenuProps) {
@@ -143,15 +147,28 @@ export function MainMenu({
             <span className="menu-dot" />
             {hasSavedRun ? `Saved · Wave ${savedWave}` : 'Endless Survival'}
           </div>
-          <button
-            type="button"
-            className="menu-iconbtn"
-            onClick={onToggleMute}
-            aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-            aria-pressed={muted}
-          >
-            {soundIcon}
-          </button>
+          <div className="menu-header-actions">
+            <button
+              type="button"
+              className="menu-iconbtn"
+              data-testid="menu-mute-button"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+              aria-pressed={muted}
+            >
+              {soundIcon}
+            </button>
+            <button
+              type="button"
+              className="menu-iconbtn"
+              data-testid="menu-settings-button"
+              onClick={onOpenSettings}
+              aria-label="Buka pengaturan"
+              title="Pengaturan"
+            >
+              <UiIcon name="gear" />
+            </button>
+          </div>
         </header>
 
         <div className="menu-resources">
@@ -247,7 +264,7 @@ export function MainMenu({
           </div>
         </section>
 
-        <p className="menu-tagline">Endless Survival · Boss Every 10 Waves · v22</p>
+        <p className="menu-tagline">Endless Survival · Boss Every 10 Waves · {GAME_VERSION_MARKER}</p>
       </div>
     </div>
   );
