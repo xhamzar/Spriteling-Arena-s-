@@ -355,7 +355,7 @@ export class GameRenderer {
         this.plushTextures, this.textures.contactShadow, false, archetype,
       );
       this.scene.add(rig.root);
-      const d = (i - 2) * 1.42;
+      const d = (i - 2) * 1.9;
       const unit: UnitSnapshot = {
         id: `probe-enemy-${archetype}`, definitionId: archetype, name: archetype,
         team: Team.ENEMY, archetype, hp: 100, maxHp: 100, defense: 0,
@@ -439,7 +439,7 @@ export class GameRenderer {
 
   private getFrustumSize(width: number, height: number): number {
     const aspect = width / Math.max(1, height);
-    if (this.probeLineup) return aspect < 0.72 ? 19.4 : aspect < 1.0 ? 15.0 : 11.5;
+    if (this.probeLineup) return aspect < 0.72 ? 22.5 : aspect < 1.0 ? 17.5 : 13.5;
     const phase = this.engine.getPhase();
     if (phase === GamePhase.CHARACTER_SELECT) {
       let base = this.previewMode === 'ingame' ? 14.2 : aspect < 0.85 ? 8.1 : 4.65;
@@ -839,7 +839,7 @@ export class GameRenderer {
     frames.forEach((frame, unitId) => {
       const unit = byId.get(unitId);
       if (!unit || frame.cancelFrom) return;
-      const scale = unit.isBoss ? 1.82 : 1;
+      const scale = unit.isBoss ? 2.18 : 1;
       const prev = this.prevSpecialProgress.get(unitId) ?? 0;
       if (frame.started) {
         if (frame.kind === 'roll' || frame.kind === 'dashslide') {
