@@ -39,9 +39,10 @@ interface BattleHUDProps {
 }
 
 /**
- * Minimal icon HUD: slim top bar + round skill button, character palette.
- * Only HP / wave / gold / level numbers show; controls are icons with
- * aria-label + title and 44px touch targets.
+ * Battle HUD (v26): two aligned navy rows on phones, one aligned shell on
+ * desktop, round skill button bottom-right. HP is light blue, XP yellow,
+ * wave blue; every control is an icon with aria-label + title and a 44px
+ * touch target. No grid overlay here so enemies/telegraphs stay clear.
  */
 export function BattleHUD({
   hud, customization, floatingDamages, impactFlash,
@@ -126,7 +127,7 @@ export function BattleHUD({
         <div aria-live="assertive"
           className="pointer-events-none fixed inset-x-0 top-[26%] z-20 flex justify-center px-4">
           <div className="ui-panel px-5 py-2.5 text-center">
-            <p className="ui-num text-[11px] uppercase tracking-[0.2em] text-[#ffd23e]">
+            <p className="ui-num text-[11px] uppercase tracking-[0.2em] text-[#fbbf24]">
               Wave {hud.waveNumber}
             </p>
             <h2 className="ui-title text-2xl">{hud.boss.name}</h2>
@@ -163,155 +164,125 @@ export function BattleHUD({
         ))}
       </div>
 
-      {/* Slim top bar */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-20 px-2 pt-2 sm:px-4 sm:pt-3">
-        <div className="mx-auto flex max-w-[1280px] items-center gap-1.5 sm:gap-2">
-          {/* Player */}
-          <div className="ui-bar pointer-events-auto flex items-center gap-2 pl-1.5 pr-3 py-1.5 min-w-0">
-            <div className="relative shrink-0">
-              <GameIcon id={`char_${hud.selectedCharacterId}`} className="w-9 h-9 rounded-full"
-                fallback={<PlushPortraitSvg spritelingId={hud.selectedCharacterId}
-                  bodyColor={customization.bodyColor} faceColor={customization.faceColor}
-                  costumeColor={customization.costumeColor} eyeColor={customization.eyeColor}
-                  costume={customization.costume} expression={customization.expression}
-                  className="w-9 h-9" />} />
-              <span data-testid="player-level-badge" title={`Level ${hud.level}`}
-                className="absolute -bottom-1 -right-2 rounded-full bg-[#ffd23e] px-1 text-[9px] font-extrabold leading-tight text-[#5c2e00] tabular-nums shadow">
-                {hud.level}
-              </span>
-            </div>
-            <div className="w-[92px] sm:w-[150px]">
-              <div className="flex items-center justify-between gap-1 leading-none">
-                <span className="inline-flex items-center gap-1 ui-num text-[11px]" title="Gold">
-                  <GoldCoinIcon className="w-4 h-4" />
-                  <span data-testid="gold-text">{hud.gold}</span>
-                  {goldPop && <span className="text-[10px] text-[#fff29c]">{goldPop}</span>}
-                </span>
-                <span data-testid="player-hp-text" className="ui-num text-[11px]" title="HP">
-                  {hud.playerHp}/{hud.playerMaxHp}
+      {/* Aligned navy HUD shell */}
+      <div className="hud-top">
+        <div className="hud-shell">
+          <div className="hud-row">
+            <div className="ui-bar hud-player">
+              <div className="hud-avatar">
+                <GameIcon id={`char_${hud.selectedCharacterId}`} className="w-full h-full rounded-full"
+                  fallback={<PlushPortraitSvg spritelingId={hud.selectedCharacterId}
+                    bodyColor={customization.bodyColor} faceColor={customization.faceColor}
+                    costumeColor={customization.costumeColor} eyeColor={customization.eyeColor}
+                    costume={customization.costume} expression={customization.expression}
+                    className="w-full h-full" />} />
+                <span data-testid="player-level-badge" title={`Level ${hud.level}`} className="hud-level">
+                  {hud.level}
                 </span>
               </div>
-              <div className="ui-track mt-1" role="img" aria-label={`Health ${hud.playerHp} of ${hud.playerMaxHp}`}>
-                <div className="absolute inset-y-0 left-0 bg-[#f6b33c] transition-[width] duration-300"
-                  style={{ width: `${Math.max(playerGhostPct, playerPct)}%` }} />
-                <div className="ui-fill relative" style={{
-                  width: `${playerPct}%`,
-                  background: lowHp ? '#e53945' : 'linear-gradient(180deg,#8ff0a8,#35b558)',
-                }} />
-              </div>
-              <div className="mt-1 h-1 rounded-full overflow-hidden bg-black/35" title={`XP ${hud.xp}/${hud.xpToNextLevel}`}>
-                <div data-testid="player-xp-bar" className="h-full bg-[#5cb8ff] transition-[width] duration-150"
-                  style={{ width: `${xpPct}%` }} />
+              <div className="hud-player-bars">
+                <div className="hud-player-meta">
+                  <span className="inline-flex items-center gap-1 ui-num text-xs" title="Gold">
+                    <GoldCoinIcon className="w-4 h-4" />
+                    <span data-testid="gold-text">{hud.gold}</span>
+                    {goldPop && <span className="text-[10px] text-[#fde68a]">{goldPop}</span>}
+                  </span>
+                  <span data-testid="player-hp-text" className="ui-num text-xs" title="HP">
+                    {hud.playerHp}/{hud.playerMaxHp}
+                  </span>
+                </div>
+                <div className="ui-track mt-1" role="img" aria-label={`Health ${hud.playerHp} of ${hud.playerMaxHp}`}>
+                  <div className="absolute inset-y-0 left-0 bg-[#f59e0b] transition-[width] duration-300"
+                    style={{ width: `${Math.max(playerGhostPct, playerPct)}%` }} />
+                  <div className="ui-fill relative" style={{
+                    width: `${playerPct}%`,
+                    background: lowHp ? 'linear-gradient(90deg,#fb7185,#e11d48)' : 'linear-gradient(90deg,#67e8f9,#38bdf8)',
+                  }} />
+                </div>
+                <div className="ui-track mt-1 !h-1.5" title={`XP ${hud.xp}/${hud.xpToNextLevel}`}>
+                  <div data-testid="player-xp-bar" className="ui-fill"
+                    style={{ width: `${xpPct}%`, background: 'linear-gradient(90deg,#fde68a,#fbbf24)' }} />
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Wave (desktop center) */}
-          <div className="ui-bar pointer-events-auto hidden sm:flex items-center gap-2.5 px-3.5 py-2 mx-auto">
-            <span className="inline-flex items-center gap-1.5" title={hud.isBossWave ? 'Boss wave' : 'Wave'}>
-              <UiIcon name={hud.isBossWave ? 'crown' : 'wave'} className="w-5 h-5 text-[#ffd23e]" />
+            <div className="ui-bar hud-wave" title={hud.isBossWave ? 'Boss wave' : 'Wave'}>
+              <UiIcon name={hud.isBossWave ? 'crown' : 'wave'} className="w-5 h-5 shrink-0" />
               <span data-testid="wave-text" className="ui-num text-lg leading-none">{hud.waveNumber}</span>
-              <span className="ui-num text-xs opacity-75">{hud.endlessMode ? `/ ${hud.nextBossWave}` : `/ ${hud.totalWaves}`}</span>
-            </span>
-            <span className="flex items-center gap-1.5 w-[130px]" title="Enemies left">
-              <ShadowlingBlobSvg className="w-5 h-5 shrink-0" />
-              <span className="ui-track flex-1">
-                <span className="absolute inset-y-0 left-0 bg-[#f09eff] transition-[width] duration-300"
-                  style={{ width: `${Math.max(enemyGhostPct, enemyPct)}%` }} />
-                <span className="ui-fill relative block" style={{ width: `${enemyPct}%`, background: '#9b4dff' }} />
+              <span className="ui-num text-xs text-[#b9cbe6]">
+                / {hud.endlessMode ? hud.nextBossWave : hud.totalWaves}
               </span>
-              <span data-testid="enemy-hp-text" className="ui-num text-xs">{hud.enemiesRemaining}</span>
-            </span>
-          </div>
+            </div>
 
-          {/* Controls */}
-          <div className="pointer-events-auto flex items-center gap-1.5 shrink-0 ml-auto sm:ml-0">
-            <button type="button" tabIndex={-1} data-testid="hud-bag-button"
-              aria-label={`Open gear, ${equippedCount} of 5 equipped`} title="Gear"
-              onClick={blur(onOpenInventory)} className="ui-btn relative">
-              <UiIcon name="bag" />
-              <span className="ui-badge">{equippedCount}</span>
-            </button>
-            <button type="button" tabIndex={-1}
-              aria-label={`Game speed ${hud.speedMultiplier}x, tap to change`} title="Speed"
-              onClick={blur(onCycleSpeed)} className="ui-btn ui-num text-[#ffd23e]">
-              {hud.speedMultiplier}×
-            </button>
-            <button type="button" tabIndex={-1}
-              aria-label={hud.muted ? 'Unmute sound' : 'Mute sound'} title={hud.muted ? 'Unmute' : 'Mute'}
-              aria-pressed={hud.muted} onClick={blur(onToggleMute)} className="ui-btn">
-              {hud.muted ? (
-                <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 10v4h3.5L13 19V5L7.5 10z" fill="currentColor" stroke="none" />
-                  <path d="M16.5 9.5l5 5M21.5 9.5l-5 5" />
-                </svg>
-              ) : (
-                <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 10v4h3.5L13 19V5L7.5 10z" fill="currentColor" stroke="none" />
-                  <path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />
-                </svg>
-              )}
-            </button>
-            <button type="button" tabIndex={-1} data-testid="hud-settings-button"
-              aria-label="Buka pengaturan" title="Pengaturan"
-              onClick={blur(onOpenSettings)} className="ui-btn hud-settings-desktop">
-              <UiIcon name="gear" />
-            </button>
             <button type="button" tabIndex={-1} aria-label="Pause game" title="Pause"
-              onClick={blur(onTogglePause)} className="ui-btn">
+              onClick={blur(onTogglePause)} className="ui-btn ui-btn-blue hud-pause">
               <UiIcon name="pause" />
             </button>
           </div>
-        </div>
 
-        {/* Mobile wave row */}
-        <div className="mt-1.5 flex items-center sm:hidden">
-          <div className="ui-bar pointer-events-auto flex items-center gap-2 px-3 py-1.5">
-            <span className="inline-flex items-center gap-1" title="Wave">
-              <UiIcon name={hud.isBossWave ? 'crown' : 'wave'} className="w-4 h-4 text-[#ffd23e]" />
-              <span className="ui-num text-sm leading-none">{hud.waveNumber}</span>
-            </span>
-            <ShadowlingBlobSvg className="w-4 h-4 shrink-0" />
-            <span className="ui-track w-20">
-              <span className="ui-fill block" style={{ width: `${enemyPct}%`, background: '#9b4dff' }} />
-            </span>
-            <span className="ui-num text-xs" title="Enemies left">{hud.enemiesRemaining}</span>
-            {activeSynergies.map((syn) => (
-              <span key={syn.id} title={syn.activeLabel} aria-label={syn.activeLabel}
-                className="w-2.5 h-2.5 rounded-full ring-1 ring-white/60"
-                style={{ backgroundColor: syn.colorHex }} />
-            ))}
-          </div>
-          <button type="button" tabIndex={-1} data-testid="hud-settings-button-mobile"
-            aria-label="Buka pengaturan" title="Pengaturan"
-            onClick={blur(onOpenSettings)} className="ui-btn pointer-events-auto ml-auto">
-            <UiIcon name="gear" />
-          </button>
-        </div>
-
-        {activeSynergies.length > 0 && (
-          <div className="mt-1.5 hidden sm:flex justify-center gap-1.5">
-            {activeSynergies.map((syn) => (
-              <span key={syn.id} title={syn.activeLabel}
-                className="ui-chip !py-0.5 text-[11px]" style={{ color: syn.colorHex }}>
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: syn.colorHex }} />
-                {syn.count}
+          <div className="hud-row">
+            <div className="ui-bar hud-enemy" title="Enemies left">
+              <ShadowlingBlobSvg className="w-5 h-5 shrink-0" />
+              <span className="ui-track flex-1">
+                <span className="absolute inset-y-0 left-0 bg-[#f0abfc] transition-[width] duration-300"
+                  style={{ width: `${Math.max(enemyGhostPct, enemyPct)}%` }} />
+                <span className="ui-fill relative block" style={{ width: `${enemyPct}%`, background: 'linear-gradient(90deg,#c084fc,#9333ea)' }} />
               </span>
-            ))}
+              <span data-testid="enemy-hp-text" className="ui-num text-sm">{hud.enemiesRemaining}</span>
+              {activeSynergies.map((syn) => (
+                <span key={syn.id} title={syn.activeLabel} aria-label={syn.activeLabel}
+                  className="w-2.5 h-2.5 rounded-full ring-1 ring-white/60 shrink-0"
+                  style={{ backgroundColor: syn.colorHex }} />
+              ))}
+            </div>
+
+            <div className="hud-controls">
+              <button type="button" tabIndex={-1} data-testid="hud-bag-button"
+                aria-label={`Open gear, ${equippedCount} of 5 equipped`} title="Gear"
+                onClick={blur(onOpenInventory)} className="ui-btn relative">
+                <UiIcon name="bag" />
+                <span className="ui-badge">{equippedCount}</span>
+              </button>
+              <button type="button" tabIndex={-1}
+                aria-label={`Game speed ${hud.speedMultiplier}x, tap to change`} title="Speed"
+                onClick={blur(onCycleSpeed)} className="ui-btn ui-num text-[#fbbf24]">
+                {hud.speedMultiplier}×
+              </button>
+              <button type="button" tabIndex={-1}
+                aria-label={hud.muted ? 'Unmute sound' : 'Mute sound'} title={hud.muted ? 'Unmute' : 'Mute'}
+                aria-pressed={hud.muted} onClick={blur(onToggleMute)} className="ui-btn">
+                {hud.muted ? (
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 10v4h3.5L13 19V5L7.5 10z" fill="currentColor" stroke="none" />
+                    <path d="M16.5 9.5l5 5M21.5 9.5l-5 5" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 10v4h3.5L13 19V5L7.5 10z" fill="currentColor" stroke="none" />
+                    <path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />
+                  </svg>
+                )}
+              </button>
+              <button type="button" tabIndex={-1} data-testid="hud-settings-button"
+                aria-label="Buka pengaturan" title="Pengaturan"
+                onClick={blur(onOpenSettings)} className="ui-btn">
+                <UiIcon name="gear" />
+              </button>
+            </div>
           </div>
-        )}
+        </div>
 
         {hud.boss && (
-          <div data-testid="boss-hp-bar" className="ui-bar pointer-events-auto mx-auto mt-2 max-w-[520px] px-4 py-2">
+          <div data-testid="boss-hp-bar" className="ui-bar hud-boss">
             <div className="flex items-center justify-between gap-2">
               <span className="ui-title text-sm truncate inline-flex items-center gap-1.5">
-                <UiIcon name="crown" className="w-4 h-4 text-[#ffd23e] shrink-0" />
+                <UiIcon name="crown" className="w-4 h-4 text-[#fbbf24] shrink-0" />
                 {hud.boss.name}
               </span>
               <span className="ui-num text-xs shrink-0">{hud.boss.hp}/{hud.boss.maxHp}</span>
             </div>
             <div className="ui-track mt-1 !h-2.5 relative">
-              <div className="ui-fill" style={{ width: `${bossPct}%`, background: 'linear-gradient(180deg,#ff8ac4,#ff4c98)' }} />
+              <div className="ui-fill" style={{ width: `${bossPct}%`, background: 'linear-gradient(90deg,#f9a8d4,#ec4899)' }} />
               <div className="absolute inset-y-0 left-[35%] w-0.5 bg-white/60" />
               <div className="absolute inset-y-0 left-[65%] w-0.5 bg-white/60" />
             </div>
@@ -321,12 +292,12 @@ export function BattleHUD({
 
       {/* Round skill button */}
       {showSkillControls && (
-        <div className="pointer-events-auto fixed bottom-4 right-3 sm:bottom-5 sm:right-5 z-20 flex items-end gap-2 pb-[max(env(safe-area-inset-bottom),var(--bottom-padding,0px))]">
+        <div className="hud-skill-dock">
           <button type="button" tabIndex={-1} data-testid="skill-auto-toggle"
             aria-pressed={hud.skillAutoCast}
             aria-label={hud.skillAutoCast ? 'Auto skill on, tap to turn off' : 'Auto skill off, tap to turn on'}
             title="Auto skill" onClick={blur(onToggleSkillAuto)}
-            className={`ui-btn !rounded-full relative ${hud.skillAutoCast ? 'ui-btn-accent' : 'opacity-90'}`}>
+            className={`ui-btn !rounded-full relative ${hud.skillAutoCast ? 'ui-btn-green' : ''}`}>
             <UiIcon name="auto" />
             {hud.skillAutoCast && (
               <span className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-[#5ee06e] ring-2 ring-white/70" aria-hidden="true" />
@@ -336,7 +307,7 @@ export function BattleHUD({
             disabled={!hud.skillReady}
             aria-label={hud.skillReady ? `Cast ${hud.skillName}` : `${hud.skillName}, ready in ${hud.skillCooldownRemaining.toFixed(1)} seconds`}
             title={hud.skillName} onClick={blur(onCastSkill)}
-            style={{ '--skill-glow': `${hud.skillColorHex}aa`, borderColor: hud.skillReady ? '#fff3c4' : 'rgba(255,255,255,.45)' } as CSSProperties}
+            style={{ '--skill-glow': `${hud.skillColorHex}aa`, borderColor: hud.skillReady ? '#fde68a' : 'rgba(185,203,230,.55)' } as CSSProperties}
             className={`relative w-[4.5rem] h-[4.5rem] rounded-full cursor-pointer disabled:cursor-default
               grid place-items-center border-[3px] transition-transform active:scale-95
               ${hud.skillReady ? 'animate-skill-ready' : ''}`}
@@ -345,7 +316,7 @@ export function BattleHUD({
               style={{
                 background: `conic-gradient(${hud.skillColorHex} ${skillChargePct}%, rgba(10,25,55,.72) ${skillChargePct}%)`,
               }} />
-            <span aria-hidden="true" className="absolute inset-[5px] rounded-full bg-[#10294f]/92 border border-white/25 overflow-hidden">
+            <span aria-hidden="true" className="absolute inset-[5px] rounded-full bg-[#0d2142]/94 border border-white/25 overflow-hidden">
               {signatureSkillId && (
                 <GameIcon id={signatureSkillId}
                   className={`absolute inset-0 w-full h-full rounded-full ${hud.skillReady ? '' : 'opacity-55 saturate-50'}`}

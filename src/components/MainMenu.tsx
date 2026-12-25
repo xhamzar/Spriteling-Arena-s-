@@ -25,10 +25,11 @@ interface MainMenuProps {
 }
 
 /**
- * Main menu redesign: bright cartoon panels with the palette derived from the
- * selected plush (accent/body/costume), so switching character recolors the
- * whole menu. Only real game data is shown — records, saved wave, HP/ATK —
- * no invented currency. Styles live in index.css under `.menu-*`.
+ * Main menu (v26): one navy design system shared with every other screen.
+ * The selected plush only supplies the active accent; panels stay navy,
+ * Quick Battle is the single yellow primary, and only real game data is
+ * shown — records, saved wave, HP/ATK — no invented currency.
+ * Styles live in index.css under `.menu-*`.
  */
 export function MainMenu({
   bestWave,
@@ -118,6 +119,11 @@ export function MainMenu({
 
   return (
     <div className="menu-root" style={palette}>
+      <div
+        className="menu-backdrop"
+        aria-hidden="true"
+        style={{ backgroundImage: 'url(assets/menu-backdrop.webp)' }}
+      />
       <div className="menu-col">
         <header className="menu-panel menu-header">
           <div className="menu-avatar">
@@ -142,10 +148,6 @@ export function MainMenu({
                 ))}
               </span>
             </div>
-          </div>
-          <div className="menu-pill">
-            <span className="menu-dot" />
-            {hasSavedRun ? `Saved · Wave ${savedWave}` : 'Endless Survival'}
           </div>
           <div className="menu-header-actions">
             <button
@@ -173,18 +175,18 @@ export function MainMenu({
 
         <div className="menu-resources">
           <div className="menu-resource">
-            <span className="menu-ric">{waveIcon}</span>
-            <span>
-              <small>Best Wave</small>
-              <strong>{bestWave}</strong>
-            </span>
+            <small>Best Wave</small>
+            <strong>
+              <span className="menu-ric">{waveIcon}</span>
+              {bestWave}
+            </strong>
           </div>
           <div className="menu-resource">
-            <span className="menu-ric">{starIcon}</span>
-            <span>
-              <small>Best Score</small>
-              <strong>{records?.bestScore ?? 0}</strong>
-            </span>
+            <small>Best Score</small>
+            <strong>
+              <span className="menu-ric">{starIcon}</span>
+              {records?.bestScore ?? 0}
+            </strong>
           </div>
         </div>
 
@@ -200,10 +202,14 @@ export function MainMenu({
           <div className="menu-frame" aria-hidden="true" />
           <div className="menu-hp">
             <div className="menu-hp-label">
-              <span>
+              <span className="menu-hp-value">
+                <UiIcon name="heart" className="menu-hp-icon" />
                 HP {hp}/{maxHp}
               </span>
-              <span className="atk">ATK {profile.attackDamage}</span>
+              <span className="atk">
+                <UiIcon name="sword" className="menu-hp-icon" />
+                ATK {profile.attackDamage}
+              </span>
             </div>
             <div
               className="menu-hp-track"
@@ -215,24 +221,38 @@ export function MainMenu({
           </div>
         </div>
 
-        <div className={hasSavedRun && onContinueRun ? 'menu-actions' : 'menu-actions menu-actions-2'}>
-          <button type="button" data-start="true" onClick={onPlay} className="menu-btn menu-btn-green">
-            {shirtIcon}
-            <span className="menu-btn-label">Customize &amp; Play</span>
-            <span className="menu-btn-sub">Pick your plush</span>
-          </button>
+        <div className="menu-actions">
           <button type="button" onClick={onQuickStart} className="menu-btn menu-btn-primary">
             {playIcon}
-            <span className="menu-btn-label">Quick Battle</span>
-            <span className="menu-btn-sub">Jump into Wave 1</span>
+            <span className="menu-btn-copy">
+              <span className="menu-btn-label">Quick Battle</span>
+              <span className="menu-btn-sub">Jump into Wave 1</span>
+            </span>
           </button>
-          {hasSavedRun && onContinueRun ? (
-            <button type="button" onClick={onContinueRun} className="menu-btn menu-btn-dark">
-              {continueIcon}
-              <span className="menu-btn-label">Continue Wave {savedWave}</span>
-              <span className="menu-btn-sub">Saved run</span>
+          <div
+            className={
+              hasSavedRun && onContinueRun
+                ? 'menu-actions-secondary menu-actions-secondary-2'
+                : 'menu-actions-secondary'
+            }
+          >
+            <button type="button" data-start="true" onClick={onPlay} className="menu-btn menu-btn-green">
+              {shirtIcon}
+              <span className="menu-btn-copy">
+                <span className="menu-btn-label">Customize &amp; Play</span>
+                <span className="menu-btn-sub">Pick your plush</span>
+              </span>
             </button>
-          ) : null}
+            {hasSavedRun && onContinueRun ? (
+              <button type="button" onClick={onContinueRun} className="menu-btn menu-btn-dark">
+                {continueIcon}
+                <span className="menu-btn-copy">
+                  <span className="menu-btn-label">Continue Wave {savedWave}</span>
+                  <span className="menu-btn-sub">Saved run</span>
+                </span>
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <section className="menu-panel menu-records" aria-label="Your records">
@@ -242,23 +262,19 @@ export function MainMenu({
           </div>
           <div className="menu-records-grid">
             <div className="menu-stat">
-              {waveIcon}
-              <strong>{bestWave}</strong>
+              <span className="menu-stat-top">{waveIcon}<strong>{bestWave}</strong></span>
               <small>Best Wave</small>
             </div>
             <div className="menu-stat">
-              {starIcon}
-              <strong>{records?.bestScore ?? 0}</strong>
+              <span className="menu-stat-top">{starIcon}<strong>{records?.bestScore ?? 0}</strong></span>
               <small>Best Score</small>
             </div>
             <div className="menu-stat">
-              {swordsIcon}
-              <strong>{records?.totalRuns ?? 0}</strong>
+              <span className="menu-stat-top">{swordsIcon}<strong>{records?.totalRuns ?? 0}</strong></span>
               <small>Runs</small>
             </div>
             <div className="menu-stat">
-              {crownIcon}
-              <strong>{records?.totalBossesDefeated ?? 0}</strong>
+              <span className="menu-stat-top">{crownIcon}<strong>{records?.totalBossesDefeated ?? 0}</strong></span>
               <small>Bosses</small>
             </div>
           </div>

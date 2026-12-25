@@ -61,8 +61,9 @@ const ANIM_ICONS: Record<PlushAnimationState, UiIconName> = {
 };
 
 /**
- * Minimal icon-only studio: slim bars, character palette, plush stays the star.
- * Every control is an icon with aria-label + title; only key numbers show.
+ * Studio (v26): navy bars and panel from the shared UI system, plush stays
+ * the star. Every control is an icon with aria-label + title; only the
+ * character name, level and key stats show as text.
  */
 export function CustomizationStudio({
   selectedCharacterId, customization, previewAnimation, previewMode,
@@ -96,16 +97,16 @@ export function CustomizationStudio({
 
   return (
     <div
-      className="ui-scope pointer-events-none fixed inset-0 z-10 flex flex-col safe-studio-pad !px-2 sm:!px-4 sm:p-4 overflow-hidden"
+      className="ui-scope studio-root pointer-events-none fixed inset-0 z-10 flex flex-col safe-studio-pad overflow-hidden"
       style={uiPalette(selectedCharacterId, customization)}
     >
       {/* Top bar: back · name/stats · preview mode · start */}
-      <header className="flex items-center gap-2 shrink-0">
+      <header className="studio-topbar">
         <button type="button" onClick={onBack} className="ui-btn shrink-0"
           aria-label="Back to menu" title="Back to menu">
           <UiIcon name="plush-back" />
         </button>
-        <div className="ui-bar pointer-events-auto flex items-center gap-2.5 px-3 py-1.5 min-w-0 mr-auto">
+        <div className="ui-bar studio-namebar">
           <span className="ui-title text-base truncate">{profile.name}</span>
           <span className="ui-num text-xs opacity-90 whitespace-nowrap" title="Level">Lv.{profile.level}</span>
           <span className="hidden sm:inline-flex items-center gap-1 ui-num text-xs" title="HP">
@@ -119,58 +120,55 @@ export function CustomizationStudio({
           </span>
         </div>
         <div role="tablist" aria-label="Preview mode"
-          className="ui-bar pointer-events-auto flex items-center p-1 shrink-0">
+          className="ui-bar studio-previewbar">
           <button type="button" role="tab" aria-selected={previewMode === 'studio'}
-            onClick={() => onChangePreviewMode('studio')} className="ui-tab !flex-none px-2.5"
+            onClick={() => onChangePreviewMode('studio')} className="ui-tab"
             aria-label="Studio preview" title="Studio preview">
             <UiIcon name="preview-studio" />
           </button>
           <button type="button" role="tab" aria-selected={previewMode === 'ingame'}
-            onClick={() => onChangePreviewMode('ingame')} className="ui-tab !flex-none px-2.5"
+            onClick={() => onChangePreviewMode('ingame')} className="ui-tab"
             aria-label="Arena preview" title="Arena preview">
             <UiIcon name="preview-arena" />
           </button>
         </div>
         <button type="button" data-start="true" onClick={onStartBattle}
-          className="ui-btn ui-btn-primary shrink-0 !min-w-[3.5rem] !min-h-[3rem] px-3"
+          className="ui-btn ui-btn-primary studio-play"
           aria-label="Start battle" title="Start battle">
           <UiIcon name="plush-play" className="w-6 h-6" />
         </button>
       </header>
 
       {/* Stage + panel */}
-      <div className="flex-1 min-h-0 my-2 flex flex-col lg:flex-row items-stretch gap-2 lg:gap-4">
-        <section aria-label="Character preview" className="relative flex-1 min-h-[170px] flex flex-col justify-end">
-          <div className="pointer-events-auto flex items-center gap-1.5">
-            <button type="button" onClick={onRotateLeft} className="ui-btn shrink-0"
-              aria-label="Rotate plush left" title="Rotate left">
-              <UiIcon name="plush-rotate-left" />
+      <div className="studio-layout">
+        <section aria-label="Character preview" className="studio-stage">
+          <button type="button" onClick={onRotateLeft} className="ui-btn studio-rotate studio-rotate-left"
+            aria-label="Rotate plush left" title="Rotate left">
+            <UiIcon name="plush-rotate-left" />
+          </button>
+          <button type="button" onClick={onRotateRight} className="ui-btn studio-rotate studio-rotate-right"
+            aria-label="Rotate plush right" title="Rotate right">
+            <UiIcon name="plush-rotate-right" />
+          </button>
+          <div className="ui-bar studio-animbar" role="group" aria-label="Preview animation">
+            <button type="button" onClick={onResetView} className="ui-tab"
+              aria-label="Reset view" title="Reset view">
+              <UiIcon name="plush-reset-view" className="w-5 h-5" />
             </button>
-            <button type="button" onClick={onRotateRight} className="ui-btn shrink-0"
-              aria-label="Rotate plush right" title="Rotate right">
-              <UiIcon name="plush-rotate-right" />
-            </button>
-            <div className="ui-bar flex items-center p-1 gap-0.5 ml-auto" role="group" aria-label="Preview animation">
-              <button type="button" onClick={onResetView} className="ui-tab !flex-none px-2"
-                aria-label="Reset view" title="Reset view">
-                <UiIcon name="plush-reset-view" className="w-5 h-5" />
+            {primaryAnims.map((anim) => (
+              <button key={anim.id} type="button" onClick={() => onChangeAnimation(anim.id)}
+                aria-pressed={previewAnimation === anim.id}
+                aria-label={`${anim.label} animation`} title={anim.label}
+                className="ui-tab">
+                <UiIcon name={ANIM_ICONS[anim.id]} className="w-5 h-5" />
               </button>
-              {primaryAnims.map((anim) => (
-                <button key={anim.id} type="button" onClick={() => onChangeAnimation(anim.id)}
-                  aria-pressed={previewAnimation === anim.id}
-                  aria-label={`${anim.label} animation`} title={anim.label}
-                  className={`ui-tab !flex-none px-2 ${previewAnimation === anim.id ? '' : 'opacity-80'}`}
-                  style={previewAnimation === anim.id ? undefined : { background: 'transparent' }}>
-                  <UiIcon name={ANIM_ICONS[anim.id]} className="w-5 h-5" />
-                </button>
-              ))}
-            </div>
+            ))}
           </div>
         </section>
 
         <aside aria-label="Customization options"
-          className="ui-panel pointer-events-auto w-full lg:w-[380px] max-h-[33vh] lg:max-h-none flex flex-col p-2.5 overflow-hidden shrink-0">
-          <div className="flex gap-1 shrink-0" role="tablist" aria-label="Customization tabs">
+          className="ui-panel studio-panel">
+          <div className="studio-tabs" role="tablist" aria-label="Customization tabs">
             {TABS.map((tab) => (
               <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id}
                 onClick={() => setActiveTab(tab.id)} className="ui-tab"
@@ -180,10 +178,10 @@ export function CustomizationStudio({
             ))}
           </div>
 
-          <div className="mt-2 flex-1 min-h-0 overflow-y-auto no-scrollbar">
+          <div className="studio-options">
             {activeTab === 'costume' && (
               <div className="space-y-2">
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="studio-grid">
                   {COSTUME_CATALOG.map((item) => {
                     const selected = customization.costume === item.id;
                     return (
@@ -212,11 +210,10 @@ export function CustomizationStudio({
                     );
                   })}
                 </div>
-                <div className="flex items-center gap-2 px-1 pt-1" aria-hidden="true">
+                <div className="studio-divider" aria-hidden="true">
                   <UiIcon name="plush-crown" className="w-4 h-4 opacity-80" />
-                  <span className="flex-1 h-px bg-white/20" />
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="studio-grid">
                   {HEADWEAR_CATALOG.map((hw) => {
                     const active = customization.headwear === hw.id;
                     return (
@@ -236,7 +233,7 @@ export function CustomizationStudio({
 
             {activeTab === 'accessories' && (
               <div className="space-y-2">
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="studio-grid">
                   {ACCESSORY_CATALOG.map((acc) => {
                     const active = customization.accessory === acc.id;
                     return (
@@ -252,11 +249,10 @@ export function CustomizationStudio({
                     );
                   })}
                 </div>
-                <div className="flex items-center gap-2 px-1 pt-1" aria-hidden="true">
+                <div className="studio-divider" aria-hidden="true">
                   <UiIcon name="plush-face" className="w-4 h-4 opacity-80" />
-                  <span className="flex-1 h-px bg-white/20" />
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="studio-grid">
                   {EXPRESSION_CATALOG.map((expr) => {
                     const active = customization.expression === expr.id;
                     return (
@@ -290,11 +286,10 @@ export function CustomizationStudio({
 
             {activeTab === 'effects' && (
               <div className="space-y-2">
-                <div className="flex items-center gap-2 px-1 pt-1" aria-hidden="true">
+                <div className="studio-divider" aria-hidden="true">
                   <UiIcon name="plush-note" className="w-4 h-4 opacity-80" />
-                  <span className="flex-1 h-px bg-white/20" />
                 </div>
-                <div className="grid grid-cols-5 gap-1.5">
+                <div className="grid grid-cols-5 gap-2">
                   {PLUSH_ANIMATION_OPTIONS.map((anim) => (
                     <button key={anim.id} type="button" aria-pressed={previewAnimation === anim.id}
                       aria-label={`${anim.label} animation`} title={anim.label}
@@ -303,7 +298,7 @@ export function CustomizationStudio({
                     </button>
                   ))}
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="studio-grid">
                   {EFFECT_CATALOG.map((fx) => {
                     const active = customization.effect === fx.id;
                     return (
@@ -321,13 +316,13 @@ export function CustomizationStudio({
             )}
           </div>
 
-          <div className="mt-2 shrink-0 flex items-center gap-2">
+          <div className="studio-actions">
             <button type="button" onClick={onResetLook} className="ui-btn"
               aria-label="Reset look" title="Reset look">
               <UiIcon name="plush-hanger" />
             </button>
             <button type="button" onClick={handleApplyClick}
-              className={`ui-btn flex-1 ${appliedToast ? 'ui-btn-accent' : ''}`}
+              className={`ui-btn studio-apply ${appliedToast ? 'ui-btn-green' : 'ui-btn-accent'}`}
               aria-label={appliedToast ? 'Look saved' : 'Apply look'}
               title={appliedToast ? 'Look saved' : 'Apply look'}>
               <UiIcon name="plush-check" className="w-6 h-6" />
@@ -337,14 +332,14 @@ export function CustomizationStudio({
       </div>
 
       {/* Character strip: portraits only */}
-      <nav aria-label="Spriteling collection" className="ui-bar pointer-events-auto shrink-0 px-1 py-1.5">
-        <div className="grid grid-cols-8 gap-0.5">
+      <nav aria-label="Spriteling collection" className="ui-bar studio-strip">
+        <div className="studio-strip-grid">
           {CHARACTER_LIST.map((sp) => {
             const active = sp.id === selectedCharacterId;
             return (
               <button key={sp.id} type="button" aria-pressed={active}
                 aria-label={`Select ${sp.name}, ${sp.element}`} title={`${sp.name} · ${sp.element}`}
-                onClick={() => onSelectCharacter(sp.id)} className="ui-card !rounded-full !p-1 aspect-square">
+                onClick={() => onSelectCharacter(sp.id)} className="ui-card studio-char">
                 <span className="absolute left-1 top-1 w-2 h-2 rounded-full ring-1 ring-white/60 z-10"
                   style={{ backgroundColor: sp.elementColorHex }} aria-hidden="true" />
                 <GameIcon id={`char_${sp.id}`} className="w-full h-full max-w-[2.6rem] max-h-[2.6rem] rounded-full"

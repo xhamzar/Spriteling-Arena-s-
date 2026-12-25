@@ -55,27 +55,29 @@ export function EquipmentInventoryModal({
 
   return (
     <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Equipment and Synergies"
-      className="ui-scope fixed inset-0 z-40 flex items-center justify-center bg-[#0a1a38]/72 p-2.5 sm:p-4"
+      className="ui-scope ui-overlay z-40"
       style={uiPalette(hud.selectedCharacterId)}>
-      <div className="ui-panel w-full max-w-[640px] max-h-[92dvh] flex flex-col overflow-hidden">
-        <div className="flex items-center gap-1.5 px-3 py-2.5 flex-wrap">
-          <span className="inline-flex items-center gap-1.5 mr-1" title="Gear">
-            <UiIcon name="bag" className="w-6 h-6 text-[#ffd23e]" />
-            <span className="ui-title text-lg">Gear</span>
+      <div className="ui-panel ui-dialog max-w-[640px]">
+        <div className="ui-dialog-head">
+          <span className="ui-dialog-icon" aria-hidden="true"><UiIcon name="bag" /></span>
+          <h2 className="ui-dialog-title">Gear</h2>
+          <span className="ui-dialog-head-actions">
+            <span className="ui-chip" title="Gold"><GoldCoinIcon className="w-[1.15rem] h-[1.15rem]" />{hud.gold}</span>
+            <button type="button" onClick={onClose} className="ui-btn"
+              aria-label="Close gear" title="Close">
+              <UiIcon name="close" />
+            </button>
           </span>
-          <span className="ui-chip" title="Gold"><GoldCoinIcon className="w-[1.15rem] h-[1.15rem]" />{hud.gold}</span>
-          <span className="ui-chip hidden sm:inline-flex" title="Attack"><UiIcon name="sword" className="w-3.5 h-3.5" />{hud.playerAttackDamage}</span>
-          <span className="ui-chip hidden sm:inline-flex" title="Defense"><UiIcon name="shield" className="w-3.5 h-3.5" />{hud.playerDefense}</span>
-          <span className="ui-chip hidden sm:inline-flex" title="Max HP"><UiIcon name="heart" className="w-3.5 h-3.5" />{hud.playerMaxHp}</span>
-          <button type="button" onClick={onClose} className="ui-btn ml-auto"
-            aria-label="Close gear" title="Close">
-            <UiIcon name="close" />
-          </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-3 no-scrollbar">
+        <div className="ui-dialog-scroll space-y-2">
+          <div className="grid grid-cols-3 gap-2" aria-label="Player stats">
+            <span className="ui-chip justify-between" title="Attack"><UiIcon name="sword" className="w-4 h-4 text-[#fbbf24]" />{hud.playerAttackDamage}</span>
+            <span className="ui-chip justify-between" title="Defense"><UiIcon name="shield" className="w-4 h-4 text-[#38bdf8]" />{hud.playerDefense}</span>
+            <span className="ui-chip justify-between" title="Max HP"><UiIcon name="heart" className="w-4 h-4 text-[#fb4d6d]" />{hud.playerMaxHp}</span>
+          </div>
           {/* Equipped slots */}
-          <div className="grid grid-cols-5 gap-1.5" role="group" aria-label={`Equipped ${Object.keys(hud.equipped).length} of 5`}>
+          <div className="grid grid-cols-5 gap-2" role="group" aria-label={`Equipped ${Object.keys(hud.equipped).length} of 5`}>
             {EQUIPMENT_SLOTS.map((slot) => {
               const eq = hud.equipped[slot];
               const isSel = Boolean(eq && selectedItem?.id === eq.id);
@@ -85,13 +87,14 @@ export function EquipmentInventoryModal({
                   aria-label={eq ? `${SLOT_LABELS[slot]}: ${eq.name}, level ${eq.level}` : `${SLOT_LABELS[slot]} empty`}
                   title={eq ? `${eq.name} · Lv.${eq.level}` : SLOT_LABELS[slot]}
                   className="ui-card py-1.5"
-                  style={{ borderColor: eq ? RARITY_COLORS[eq.rarity] : undefined, borderStyle: eq ? 'solid' : 'dashed' }}>
+                  style={{ borderColor: isSel ? '#34d399' : eq ? RARITY_COLORS[eq.rarity] : undefined, borderStyle: eq ? 'solid' : 'dashed', boxShadow: isSel ? 'inset 0 0 0 1px #34d399' : undefined }}>
                   {eq ? (
                     <>
+                      {isSel && <span className="ui-check"><UiIcon name="check" /></span>}
                       <GameIcon id={eq.templateId} className="w-10 h-10 sm:w-11 sm:h-11 rounded-[22%]"
                         style={{ boxShadow: `0 0 0 2px ${RARITY_COLORS[eq.rarity]}` }}
                         fallback={<ItemPreviewSvg slot={slot} element={eq.element} className="w-10 h-10" />} />
-                      <span className="ui-num text-[10px] text-[#ffd23e]">Lv.{eq.level}</span>
+                      <span className="ui-num text-[10px] text-[#fbbf24]">Lv.{eq.level}</span>
                     </>
                   ) : (
                     <span className="opacity-45 py-1"><UiIcon name={SLOT_ICONS[slot]} className="w-7 h-7" /></span>
@@ -103,7 +106,7 @@ export function EquipmentInventoryModal({
 
           {/* Selected item */}
           {selectedItem && (
-            <div className="ui-card !items-stretch !justify-start px-3 py-2.5 cursor-default"
+            <div className="ui-card !items-stretch !justify-start px-3 py-3 cursor-default"
               style={{ borderColor: `${RARITY_COLORS[selectedItem.rarity]}99` }}>
               <div className="flex items-center gap-3">
                 <GameIcon id={selectedItem.templateId} className="w-14 h-14 sm:w-16 sm:h-16 rounded-[22%] shrink-0"
@@ -115,27 +118,27 @@ export function EquipmentInventoryModal({
                     <span className="w-2 h-2 rounded-full shrink-0"
                       title={`${selectedItem.rarity} · ${selectedItem.element}`}
                       style={{ backgroundColor: ELEMENT_COLORS[selectedItem.element] }} />
-                    <span className="ui-num text-xs text-[#ffd23e]">Lv.{selectedItem.level}</span>
+                    <span className="ui-num text-xs text-[#fbbf24]">Lv.{selectedItem.level}</span>
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {formatModifierList(getScaledEquipmentStats(selectedItem)).map((line) => (
-                      <span key={line} className="ui-chip !text-[11px] !py-0 text-[#8ff0a8]">{line}</span>
+                      <span key={line} className="ui-chip !text-[11px] !py-0 text-[#6ee7b7]">{line}</span>
                     ))}
-                    {compText && <span className="ui-chip !text-[11px] !py-0 text-[#9be7ff]" title="Compared to equipped">{compText}</span>}
+                    {compText && <span className="ui-chip !text-[11px] !py-0 text-[#7dd3fc]" title="Compared to equipped">{compText}</span>}
                   </div>
-                  <p className="mt-1 text-[10px] text-[#dceeff]/80 truncate" title={selectedItem.passiveDescription}>
+                  <p className="mt-1 text-[10px] text-[#b9cbe6] truncate" title={selectedItem.passiveDescription}>
                     {selectedItem.passiveName}
                   </p>
                 </div>
               </div>
-              <div className="mt-2.5 flex gap-2">
+              <div className="mt-3 flex gap-2">
                 {isSelectedEquipped ? (
-                  <button type="button" onClick={() => onUnequip(selectedItem.slot)} className="ui-btn flex-1"
+                  <button type="button" onClick={() => onUnequip(selectedItem.slot)} className="ui-btn ui-btn-blue flex-1"
                     aria-label={`Unequip ${selectedItem.name}`} title="Unequip">
                     <UiIcon name="close" />
                   </button>
                 ) : (
-                  <button type="button" onClick={() => onEquip(selectedItem.id)} className="ui-btn ui-btn-accent flex-1"
+                  <button type="button" onClick={() => onEquip(selectedItem.id)} className="ui-btn ui-btn-green flex-1"
                     aria-label={`Equip ${selectedItem.name}`} title="Equip">
                     <UiIcon name="check" className="w-6 h-6" />
                   </button>
@@ -159,7 +162,7 @@ export function EquipmentInventoryModal({
           )}
 
           {/* Inventory */}
-          <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5" role="group" aria-label={`Inventory ${hud.inventory.length} items`}>
+          <div className="grid grid-cols-4 sm:grid-cols-5 gap-2" role="group" aria-label={`Inventory ${hud.inventory.length} items`}>
             {hud.inventory.map((item) => {
               const isEq = hud.equipped[item.slot]?.id === item.id;
               const isSel = selectedItem?.id === item.id;
@@ -169,7 +172,7 @@ export function EquipmentInventoryModal({
                   aria-label={`${item.name}, ${item.rarity}, level ${item.level}${isEq ? ', equipped' : ''}`}
                   title={`${item.name} · Lv.${item.level}`}
                   className="ui-card py-1.5"
-                  style={{ borderColor: isSel ? '#fff' : `${RARITY_COLORS[item.rarity]}77` }}>
+                  style={{ borderColor: isSel ? '#34d399' : `${RARITY_COLORS[item.rarity]}77`, boxShadow: isSel ? 'inset 0 0 0 1px #34d399' : undefined }}>
                   {isEq && <span className="ui-check"><UiIcon name="check" /></span>}
                   <GameIcon id={item.templateId} className="w-10 h-10 sm:w-11 sm:h-11 rounded-[22%]"
                   style={{ boxShadow: `0 0 0 1.5px ${RARITY_COLORS[item.rarity]}88` }}
@@ -182,7 +185,7 @@ export function EquipmentInventoryModal({
 
           {/* Synergies */}
           {hud.activeSynergies.length > 0 && (
-            <div className="flex flex-wrap gap-1.5" aria-label="Elemental synergies">
+            <div className="flex flex-wrap gap-2" aria-label="Elemental synergies">
               {hud.activeSynergies.map((syn) => {
                 const active = syn.activeTierIndex >= 0;
                 return (
@@ -190,7 +193,7 @@ export function EquipmentInventoryModal({
                     className={`ui-chip ${active ? '' : 'opacity-60'}`} style={{ color: syn.colorHex }}>
                     <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: syn.colorHex }} />
                     <span className="text-white">{syn.count}/{syn.nextRequired ?? syn.count}</span>
-                    {active && <UiIcon name="check" className="w-3.5 h-3.5 text-[#8ff0a8]" />}
+                    {active && <UiIcon name="check" className="w-3.5 h-3.5 text-[#6ee7b7]" />}
                   </span>
                 );
               })}

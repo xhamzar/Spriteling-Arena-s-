@@ -1,4 +1,4 @@
-export const GAME_VERSION_MARKER = 'v25';
+export const GAME_VERSION_MARKER = 'v26';
 export const SETTINGS_SAVE_KEY = 'spriteling_arena_settings_v1';
 export const SETTINGS_SAVE_VERSION = 1;
 

@@ -751,7 +751,7 @@ export default function App() {
     hud.phase === GamePhase.EQUIPMENT_SHOP;
 
   return (
-    <main className="relative h-full w-full overflow-hidden bg-[#95b2dc]">
+    <main className="relative h-full w-full overflow-hidden bg-[#07162e]">
       {/* Isolated WebGL canvas mount container */}
       <div
         ref={mountRef}
@@ -762,15 +762,15 @@ export default function App() {
       {hud.arenaError && (
         <div
           role="alert"
-          className="fixed inset-0 z-40 flex items-center justify-center bg-[#1c243d]/92 p-6 text-center"
+          className="ui-scope ui-overlay z-40 text-center"
         >
-          <div className="max-w-sm rounded-2xl border border-[#5a6d9c] bg-[#222c4a] p-6">
-            <h2 className="font-display text-xl font-bold text-white">Display Interrupted</h2>
-            <p className="mt-2 text-sm text-[#c8d5f0]">{hud.arenaError}</p>
+          <div className="ui-panel ui-dialog max-w-sm">
+            <h2 className="ui-title text-xl">Display Interrupted</h2>
+            <p className="mt-2 text-sm text-[#b9cbe6]">{hud.arenaError}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-4 min-h-[44px] rounded-xl bg-[#62d672] px-5 py-2 text-sm font-bold text-[#102419] cursor-pointer"
+              className="ui-btn ui-btn-primary mt-4 px-5"
             >
               Reload Arena
             </button>
