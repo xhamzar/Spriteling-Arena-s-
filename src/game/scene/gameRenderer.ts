@@ -28,6 +28,7 @@ import {
   type SpecialKind,
 } from './plushMotion';
 import { createPlushTextures, type PlushTextureSet } from './plushTextures';
+import { BasicAttackFx } from './basicAttackVfx';
 import { ParticlePool, ProjectilePool } from './pools';
 import { SkillVfxManager } from './skillVfx';
 import { createArenaTextures, type ArenaTextureSet } from './textures';
@@ -76,6 +77,7 @@ export class GameRenderer {
   private projectilePool!: ProjectilePool;
   private particlePool!: ParticlePool;
   private skillVfx!: SkillVfxManager;
+  private basicAttackFx!: BasicAttackFx;
   private unitRigs = new Map<string, ModularPlushRig>();
   private keyLight!: THREE.DirectionalLight;
   private impactLight!: THREE.PointLight;
@@ -259,6 +261,9 @@ export class GameRenderer {
 
       this.skillVfx = new SkillVfxManager(this.vfxTextures);
       scene.add(this.skillVfx.container);
+
+      this.basicAttackFx = new BasicAttackFx();
+      scene.add(this.basicAttackFx.container);
 
       this.unsubscribeEngine = this.engine.onEvent(this.handleCombatEvent);
 
@@ -496,17 +501,26 @@ export class GameRenderer {
           this.sound.playEnemyWindup();
         }
         break;
-      case 'projectile_fired':
+      case 'projectile_fired': {
         this.sound.playFireCast(Boolean(event.isCrit));
-        this.particlePool.spawnBurst(x, 1.0, z, event.isCrit ? 10 : 5, elemHex, 3.1, 0.78, 2.0);
+        const style = event.element ?? 'Enemy';
+        this.basicAttackFx.spawnMuzzle(
+          x, z, event.dirX ?? 0, event.dirZ ?? 1, style, Boolean(event.isCrit),
+        );
         if (event.isCrit) {
           this.skillVfx.spawnStarFlare(x, 1.05, z, elemHex, 1.35, 0.16, 0.85, false);
         }
         break;
+      }
       case 'damage_dealt': {
         const isPlayerHurt = event.team === Team.PLAYER;
         const isCrit = Boolean(event.isCrit);
         this.sound.playHit(isCrit, isPlayerHurt);
+        if (!event.isDoT) {
+          this.basicAttackFx.spawnImpact(
+            x, z, event.element ?? 'Enemy', isCrit,
+          );
+        }
         this.particlePool.spawnBurst(
           x,
           0.95,
@@ -1122,6 +1136,7 @@ export class GameRenderer {
     const steps = Math.max(0, Math.round(seconds * 60));
     for (let i = 0; i < steps; i++) {
       this.skillVfx?.update(1 / 60);
+      this.basicAttackFx?.update(1 / 60);
       this.particlePool?.update(1 / 60);
     }
     if (freeze) this.probeFrozen = true;
@@ -1186,6 +1201,7 @@ export class GameRenderer {
       if (!this.probeFrozen) {
         this.particlePool.update(rawDt);
         this.skillVfx.update(rawDt);
+        this.basicAttackFx.update(rawDt);
       }
       this.updateCamera(rawDt, time);
 
@@ -1238,6 +1254,7 @@ export class GameRenderer {
     this.projectilePool?.dispose();
     this.particlePool?.dispose();
     this.skillVfx?.dispose();
+    this.basicAttackFx?.dispose();
     this.arena?.dispose();
     this.vfxTextures?.dispose();
     this.plushTextures?.dispose();

@@ -1842,6 +1842,9 @@ export class CombatEngine {
       x: projectile.x,
       z: projectile.z,
       isCrit,
+      element: projectile.sourceElement,
+      dirX: nx,
+      dirZ: nz,
     });
   }
 
@@ -2114,6 +2117,10 @@ export class CombatEngine {
       amount,
       isCrit,
       isDoT,
+      element:
+        attacker && attacker.team === Team.PLAYER
+          ? (getCharacterById(this.selectedCharacterId).element as ElementType)
+          : undefined,
     });
 
     if (target.hp <= 0) {

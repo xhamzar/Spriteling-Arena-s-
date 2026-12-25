@@ -419,6 +419,11 @@ export interface CombatEvent {
   phaseName?: string;
   skillName?: string;
   vfxStyle?: string;
+  /** Attacking element for basic-attack VFX (visual only). */
+  element?: ElementType;
+  /** Normalized attack direction for muzzle VFX (visual only). */
+  dirX?: number;
+  dirZ?: number;
   primaryColor?: number;
   secondaryColor?: number;
   duration?: number;

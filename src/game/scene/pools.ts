@@ -1,61 +1,53 @@
 import * as THREE from 'three';
 import type { ProjectileSnapshot } from '../types';
+import {
+  animateBasicAttackRig,
+  buildBasicAttackRig,
+  type BasicAttackRig,
+  type BasicAttackStyle,
+} from './basicAttackVfx';
 
 interface PooledProjectile {
   group: THREE.Group;
-  core: THREE.Mesh;
-  tail: THREE.Mesh;
   halo: THREE.Sprite;
-  coreMat: THREE.MeshStandardMaterial;
-  tailMat: THREE.MeshBasicMaterial;
   haloMat: THREE.SpriteMaterial;
+  /** Lazily built per-style rigs, cached per slot (a battle uses ~2). */
+  rigs: Map<BasicAttackStyle, BasicAttackRig>;
+  current: BasicAttackRig | null;
   active: boolean;
 }
 
-/** Pre-allocated object pool for elemental projectiles with per-slot colors & glowing halos. */
+/**
+ * Pre-allocated pool for basic-attack projectiles. Each slot lazily builds
+ * the per-element silhouette rig it needs (see basicAttackVfx) and reuses
+ * it; only the active style is visible. Visual size is deliberately chunky
+ * (~1 world unit + trail) so the element reads at phone-battle zoom, while
+ * the simulation hitbox stays exactly as authored.
+ */
 export class ProjectilePool {
   public readonly container = new THREE.Group();
   private readonly items: PooledProjectile[] = [];
-  private readonly coreGeo = new THREE.SphereGeometry(0.24, 12, 9);
-  private readonly tailGeo = new THREE.ConeGeometry(0.22, 0.9, 8);
 
   constructor(capacity = 20, glowTexture?: THREE.Texture) {
     for (let i = 0; i < capacity; i++) {
       const group = new THREE.Group();
-      const coreMat = new THREE.MeshStandardMaterial({
-        color: 0xfff5d6,
-        emissive: 0xff4500,
-        emissiveIntensity: 1.35,
-        roughness: 0.14,
-        metalness: 0.0,
-      });
-      const tailMat = new THREE.MeshBasicMaterial({
-        color: 0xff6b14,
-        transparent: true,
-        opacity: 0.88,
-        depthWrite: false,
-      });
       const haloMat = new THREE.SpriteMaterial({
         map: glowTexture,
         color: 0xff8c2b,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.36,
         depthWrite: false,
       });
-
-      const core = new THREE.Mesh(this.coreGeo, coreMat);
-      const tail = new THREE.Mesh(this.tailGeo, tailMat);
-      tail.rotation.x = -Math.PI / 2;
-      tail.position.z = -0.4;
-
       const halo = new THREE.Sprite(haloMat);
-      halo.scale.setScalar(1.18);
+      halo.scale.setScalar(1.5);
       halo.visible = Boolean(glowTexture);
-
-      group.add(core, tail, halo);
+      group.add(halo);
       group.visible = false;
       this.container.add(group);
-      this.items.push({ group, core, tail, halo, coreMat, tailMat, haloMat, active: false });
+      this.items.push({
+        group, halo, haloMat,
+        rigs: new Map(), current: null, active: false,
+      });
     }
   }
 
@@ -63,34 +55,43 @@ export class ProjectilePool {
     const count = Math.min(projectiles.length, this.items.length);
     for (let i = 0; i < this.items.length; i++) {
       const slot = this.items[i];
-      if (i < count) {
-        const p = projectiles[i];
-        slot.active = true;
-        slot.group.visible = true;
-        slot.group.position.set(p.x, p.y, p.z);
-        slot.group.rotation.y = Math.atan2(p.vx, p.vz);
-        slot.coreMat.emissive.setHex(p.emissiveColor);
-        slot.tailMat.color.setHex(p.color);
-        slot.haloMat.color.setHex(p.emissiveColor);
-        const s = p.isCrit ? 1.56 : 1.08;
-        const pulse = 1 + Math.sin(time * 26 + i * 1.9) * 0.12;
-        slot.group.scale.set(s * pulse, s * pulse, s * 1.08);
-        slot.halo.scale.setScalar((p.isCrit ? 1.55 : 1.18) * pulse);
-      } else if (slot.active) {
-        slot.active = false;
-        slot.group.visible = false;
+      if (i >= count) {
+        if (slot.active) {
+          slot.active = false;
+          slot.group.visible = false;
+        }
+        continue;
       }
+      const p = projectiles[i];
+      const style: BasicAttackStyle = p.sourceElement ?? 'Enemy';
+      if (!slot.current || slot.current.style !== style) {
+        if (slot.current) slot.current.group.visible = false;
+        let rig = slot.rigs.get(style);
+        if (!rig) {
+          rig = buildBasicAttackRig(style);
+          slot.rigs.set(style, rig);
+          slot.group.add(rig.group);
+        }
+        rig.group.visible = true;
+        slot.current = rig;
+      }
+      slot.active = true;
+      slot.group.visible = true;
+      slot.group.position.set(p.x, p.y, p.z);
+      slot.group.rotation.y = Math.atan2(p.vx, p.vz);
+      slot.haloMat.color.setHex(p.emissiveColor);
+      // Crit shots are visibly bigger; normal shots stay chunky-readable.
+      const s = p.isCrit ? 1.32 : 1.02;
+      slot.group.scale.setScalar(s);
+      slot.halo.scale.setScalar(p.isCrit ? 2.0 : 1.5);
+      // Pin the ground glow to the floor regardless of flight height/scale.
+      slot.current.ground.position.y = -(p.y - 0.07) / s;
+      animateBasicAttackRig(slot.current, time, i * 1.37);
     }
   }
 
   public dispose(): void {
-    this.coreGeo.dispose();
-    this.tailGeo.dispose();
-    for (const slot of this.items) {
-      slot.coreMat.dispose();
-      slot.tailMat.dispose();
-      slot.haloMat.dispose();
-    }
+    for (const slot of this.items) slot.haloMat.dispose();
   }
 }
 
