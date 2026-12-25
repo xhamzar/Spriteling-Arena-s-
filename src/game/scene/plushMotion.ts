@@ -1072,3 +1072,686 @@ export class BattleMotionDirector {
     return frames;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Player fighting styles: per-character stance, locomotion, hurt     */
+/* recoil and a 3-variant basic-attack combo that cycles so repeated  */
+/* attacks never look identical. Visual only: poses are sampled from  */
+/* the existing combat states (windup/attack/recovery timing is the   */
+/* engine's, untouched) and every offset stays small enough to read   */
+/* at phone size without covering enemies or telegraphs.              */
+/* Priority: death > hurt > ultimate cast > attack combo > special >  */
+/* micro-move > locomotion > stance.                                  */
+/* ------------------------------------------------------------------ */
+
+export type FightCharacterId =
+  | 'ignis' | 'aqualis' | 'terron' | 'voltix'
+  | 'zephyra' | 'glacius' | 'naturia' | 'umbra';
+
+export interface FightMuzzle {
+  /** Side offset from the projectile spawn, + = character's right paw. */
+  side: number;
+  /** World height of the muzzle pop, aligned with the striking paw. */
+  height: number;
+}
+
+export interface FightVariant {
+  name: string;
+  /** Anticipation pose reached at the end of the existing windup. */
+  windup: Partial<MotionPose>;
+  /** Strike pose shown while the projectile leaves. */
+  strike: Partial<MotionPose>;
+  muzzle: FightMuzzle;
+  /** Extra backward recoil drift through recovery, local units. */
+  recoil: number;
+}
+
+interface FightStyle {
+  /** Stance bounce tempo (rad/s-ish) and height. */
+  tempo: number;
+  bounce: number;
+  basePitch: number;
+  baseTilt?: number;
+  baseLift: number;
+  tiltAmp: number;
+  yawAmp: number;
+  guardArmX: number;
+  guardArmZ: number;
+  armWave: number;
+  stagger: number;
+  legSpread: number;
+  squash: number;
+  tremble: number;
+  microAmp: number;
+  microInterval: number;
+  moveFreq: number;
+  moveHop: number;
+  moveLean: number;
+  moveTilt: number;
+  armSwing: number;
+  armMode: 'pump' | 'glide' | 'waddle' | 'skate' | 'flutter' | 'prowl' | 'sway' | 'march';
+  hurt: Partial<MotionPose>;
+  variants: [FightVariant, FightVariant, FightVariant];
+}
+
+const v = (
+  name: string,
+  windup: Partial<MotionPose>,
+  strike: Partial<MotionPose>,
+  muzzle: FightMuzzle,
+  recoil = 0.08,
+): FightVariant => ({ name, windup, strike, muzzle, recoil });
+
+export const FIGHT_STYLES: Record<FightCharacterId, FightStyle> = {
+  ignis: {
+    tempo: 7.4, bounce: 0.055, basePitch: 0.24, baseTilt: 0.05, baseLift: 0, tiltAmp: 0.05, yawAmp: 0.06,
+    guardArmX: -0.85, guardArmZ: 0.42, armWave: 0.16, stagger: 0.22, legSpread: 0.14,
+    squash: 0.035, tremble: 0.01, microAmp: 1, microInterval: 1.9,
+    moveFreq: 6.4, moveHop: 0.15, moveLean: 0.2, moveTilt: 0.06, armSwing: 0.55, armMode: 'pump',
+    hurt: { pitch: -0.3, tilt: 0.14, scaleX: 1.2, scaleY: 0.8, scaleZ: 1.2, lArmZ: -1.05, rArmZ: 1.05, earTilt: 0.34, tailWag: 0.5 },
+    variants: [
+      v('ember-punch',
+        { pitch: -0.14, yaw: -0.34, tilt: -0.08, scaleX: 1.1, scaleY: 0.9, scaleZ: 1.1, rArmX: 0.85, rArmZ: 0.5, lArmX: -1.15, lLegX: -0.3, rLegX: 0.34, earTilt: -0.18 },
+        { pitch: 0.42, yaw: 0.3, tilt: 0.1, fwd: 0.24, scaleX: 0.88, scaleY: 1.14, scaleZ: 1.16, rArmX: -1.62, rArmLift: 0.14, lArmX: 0.75, lArmZ: -0.55, lLegX: 0.42, rLegX: -0.48, earTilt: 0.16, tailWag: -0.4, mouthOpen: 0.35 },
+        { side: 0.38, height: 1.08 }, 0.1),
+      v('magma-uppercut',
+        { pitch: 0.28, yaw: -0.35, lift: -0.02, scaleX: 1.16, scaleY: 0.82, scaleZ: 1.16, lArmX: 0.9, lArmZ: -0.45, rArmX: -1.05, lLegX: 0.3, rLegX: 0.3, earTilt: -0.2 },
+        { pitch: -0.24, yaw: 0.35, lift: 0.4, fwd: 0.12, scaleX: 0.9, scaleY: 1.22, scaleZ: 0.94, lArmX: -2.75, lArmLift: 0.46, lArmZ: -0.2, rArmZ: 1.2, lLegX: -0.65, rLegX: -0.65, legFwd: 0.15, earTilt: -0.26, mouthOpen: 0.5 },
+        { side: -0.36, height: 1.62 }, 0.1),
+      v('jump-flame-spray',
+        { pitch: 0.16, yaw: -1.15, tilt: 0.16, lift: 0.04, scaleY: 0.92, scaleX: 1.08, scaleZ: 1.08, lArmZ: -1.25, rArmZ: 0.35, rLegX: 0.55, lagLock: 0.55, accessoryFlare: 0.05 },
+        { pitch: 0.22, yaw: Math.PI * 2 - 0.55, tilt: -0.2, lift: 0.34, fwd: 0.1, scaleX: 0.94, scaleY: 1.1, scaleZ: 0.96, lArmZ: -1.65, rArmZ: 1.65, lArmLift: 0.2, rArmLift: 0.2, armOut: 0.12, rLegX: -1.35, legFwd: 0.2, lLegX: 0.35, earTilt: -0.2, tailWag: 0.55, lagLock: 0.9, accessoryFlare: 0.09 },
+        { side: -0.22, height: 0.82 }, 0.06),
+    ],
+  },
+  aqualis: {
+    tempo: 4.6, bounce: 0.04, basePitch: 0.1, baseTilt: 0.13, baseLift: 0.02, tiltAmp: 0.13, yawAmp: 0.1,
+    guardArmX: -0.55, guardArmZ: 0.72, armWave: 0.3, stagger: 0.12, legSpread: 0.1,
+    squash: 0.045, tremble: 0.004, microAmp: 0.9, microInterval: 2.2,
+    moveFreq: 5.2, moveHop: 0.11, moveLean: 0.13, moveTilt: 0.12, armSwing: 0.4, armMode: 'sway',
+    hurt: { pitch: -0.16, tilt: -0.22, lift: 0.07, scaleX: 1.3, scaleY: 0.72, scaleZ: 1.3, lArmZ: -0.9, rArmZ: 0.9, earTilt: 0.4 },
+    variants: [
+      v('palm-push',
+        { pitch: -0.1, yaw: 0.22, scaleX: 1.08, scaleY: 0.93, scaleZ: 1.08, lArmX: 0.55, rArmX: 0.55, lArmZ: -0.35, rArmZ: 0.35, earTilt: 0.12 },
+        { pitch: 0.3, fwd: 0.2, scaleX: 0.92, scaleY: 1.08, scaleZ: 1.14, lArmX: -1.5, rArmX: -1.5, lArmZ: -0.18, rArmZ: 0.18, lLegX: 0.3, rLegX: -0.36, tailWag: 0.3 },
+        { side: 0, height: 1.02 }, 0.12),
+      v('half-turn-splash-sweep',
+        { yaw: -0.9, tilt: -0.14, lift: 0.06, scaleY: 0.94, lArmZ: -1.4, rArmZ: 0.5, lagLock: 0.5, accessoryFlare: 0.05 },
+        { yaw: 2.85, tilt: 0.2, lift: 0.18, scaleX: 0.95, scaleY: 1.12, scaleZ: 0.95, lArmZ: -1.8, rArmZ: 1.8, lArmLift: 0.26, rArmLift: 0.26, armOut: 0.14, lLegX: -0.45, rLegX: 0.4, earTilt: -0.16, tailWag: 0.5, lagLock: 0.9, accessoryFlare: 0.1 },
+        { side: 0.3, height: 1.24 }, 0.05),
+      v('hop-droplet-toss',
+        { pitch: 0.18, lift: -0.02, scaleX: 1.16, scaleY: 0.82, scaleZ: 1.16, lArmX: 0.7, rArmX: -1.9, rArmLift: 0.3, lLegX: 0.25, rLegX: 0.25 },
+        { pitch: -0.22, lift: 0.42, fwd: 0.08, scaleX: 0.9, scaleY: 1.2, scaleZ: 0.9, lArmX: -2.55, lArmLift: 0.4, lArmZ: -0.35, rArmX: -2.7, rArmLift: 0.44, rArmZ: 0.25, lLegX: -0.6, rLegX: -0.6, legFwd: 0.14, earTilt: -0.22, mouthOpen: 0.3 },
+        { side: 0.34, height: 1.5 }, 0.07),
+    ],
+  },
+  terron: {
+    tempo: 2.8, bounce: 0.018, basePitch: 0.16, baseLift: -0.02, tiltAmp: 0.035, yawAmp: 0.03,
+    guardArmX: -0.7, guardArmZ: 0.55, armWave: 0.07, stagger: 0.3, legSpread: 0.24,
+    squash: 0.03, tremble: 0.016, microAmp: 0.55, microInterval: 2.6,
+    moveFreq: 4.2, moveHop: 0.06, moveLean: 0.16, moveTilt: 0.15, armSwing: 0.3, armMode: 'waddle',
+    hurt: { pitch: -0.06, tilt: 0.05, scaleX: 1.1, scaleY: 0.92, scaleZ: 1.1, lArmZ: -0.35, rArmZ: 0.35, earTilt: 0.2 },
+    variants: [
+      v('overhead-slam',
+        { pitch: -0.24, lift: 0.1, scaleX: 1.16, scaleY: 0.88, scaleZ: 1.16, lArmX: -2.65, rArmX: -2.65, lArmLift: 0.38, rArmLift: 0.38, lArmZ: -0.42, rArmZ: 0.42, earTilt: -0.2 },
+        { pitch: 0.58, lift: -0.04, fwd: 0.16, scaleX: 1.28, scaleY: 0.72, scaleZ: 1.24, lArmX: -0.35, rArmX: -0.35, lArmZ: -0.6, rArmZ: 0.6, lLegX: 0.2, rLegX: 0.2, earTilt: 0.46, mouthOpen: 0.4 },
+        { side: 0, height: 0.68 }, 0.06),
+      v('side-slam',
+        { pitch: 0.05, yaw: 0.5, side: -0.1, scaleX: 1.12, scaleY: 0.9, scaleZ: 1.12, rArmX: 0.65, lArmX: -0.9, lLegX: -0.35, rLegX: 0.4 },
+        { pitch: 0.4, yaw: -0.42, tilt: 0.18, fwd: 0.28, side: 0.08, scaleX: 0.94, scaleY: 1.06, scaleZ: 1.2, rArmX: -1.25, rArmZ: 0.3, lArmX: 0.7, lLegX: 0.45, rLegX: -0.55, earTilt: 0.18 },
+        { side: 0.34, height: 1.1 }, 0.12),
+      v('jump-stomp',
+        { pitch: -0.14, lift: 0.34, scaleX: 1.1, scaleY: 0.92, scaleZ: 1.08, rLegX: -0.95, legFwd: 0.16, lArmZ: -0.95, rArmZ: 0.95, earTilt: -0.14 },
+        { pitch: 0.34, lift: -0.03, fwd: 0.1, scaleX: 1.3, scaleY: 0.7, scaleZ: 1.26, rLegX: -0.25, lArmX: -0.5, rArmX: -0.5, lArmZ: -0.45, rArmZ: 0.45, earTilt: 0.4, tailWag: 0.25 },
+        { side: 0, height: 0.55 }, 0.04),
+    ],
+  },
+  voltix: {
+    tempo: 10.5, bounce: 0.045, basePitch: 0.12, baseLift: 0.015, tiltAmp: 0.07, yawAmp: 0.09,
+    guardArmX: -1.05, guardArmZ: 0.3, armWave: 0.22, stagger: 0.26, legSpread: 0.12,
+    squash: 0.028, tremble: 0.014, microAmp: 1.15, microInterval: 1.7,
+    moveFreq: 7.6, moveHop: 0.17, moveLean: 0.26, moveTilt: 0.09, armSwing: 0.7, armMode: 'pump',
+    hurt: { pitch: -0.24, tilt: -0.18, lift: 0.1, scaleX: 0.86, scaleY: 1.16, scaleZ: 0.86, lArmZ: -1.3, rArmZ: 1.3, earTilt: -0.3, tailWag: 0.6 },
+    variants: [
+      v('right-jab',
+        { pitch: -0.08, yaw: 0.3, scaleY: 0.94, scaleX: 1.06, scaleZ: 1.06, lArmX: 0.8, rArmX: -1.2, lLegX: 0.32, rLegX: -0.3 },
+        { pitch: 0.36, yaw: -0.34, fwd: 0.26, scaleX: 0.88, scaleY: 1.12, scaleZ: 1.18, lArmX: -1.7, lArmLift: 0.12, rArmX: 0.8, rArmZ: 0.55, lLegX: -0.55, rLegX: 0.48, earTilt: 0.14 },
+        { side: -0.38, height: 1.1 }, 0.09),
+      v('left-jab',
+        { pitch: -0.06, yaw: -0.32, tilt: 0.1, lift: 0.04, scaleY: 0.93, scaleX: 1.07, scaleZ: 1.07, rArmX: 0.85, lArmX: -1.25, rLegX: 0.34, lLegX: -0.28 },
+        { pitch: 0.38, yaw: 0.36, tilt: -0.12, lift: 0.14, fwd: 0.27, scaleX: 0.88, scaleY: 1.14, scaleZ: 1.18, rArmX: -1.72, rArmLift: 0.14, lArmX: 0.85, lArmZ: -0.55, rLegX: -0.58, lLegX: 0.5, earTilt: 0.14, tailWag: 0.45 },
+        { side: 0.38, height: 1.12 }, 0.09),
+      v('spin-stop-bolt',
+        { yaw: 1.05, pitch: -0.12, lift: 0.05, scaleY: 0.93, rArmX: -2.3, rArmLift: 0.3, lArmZ: -1.2, lagLock: 0.55, accessoryFlare: 0.05 },
+        { yaw: -(Math.PI * 2 - 0.6), pitch: 0.28, tilt: -0.14, lift: 0.3, fwd: 0.12, scaleX: 0.92, scaleY: 1.14, scaleZ: 0.94, rArmX: -1.75, rArmLift: 0.18, lArmZ: -1.7, lArmLift: 0.2, armOut: 0.1, lLegX: -0.65, rLegX: 0.45, earTilt: -0.18, lagLock: 0.9, accessoryFlare: 0.09 },
+        { side: -0.3, height: 1.36 }, 0.06),
+    ],
+  },
+  zephyra: {
+    tempo: 6.4, bounce: 0.065, basePitch: 0.14, baseLift: 0.08, tiltAmp: 0.11, yawAmp: 0.14,
+    guardArmX: -0.35, guardArmZ: 0.95, armWave: 0.34, stagger: 0.1, legSpread: 0.08,
+    squash: 0.024, tremble: 0.003, microAmp: 1.1, microInterval: 1.5,
+    moveFreq: 5.6, moveHop: 0.14, moveLean: 0.18, moveTilt: 0.1, armSwing: 0.35, armMode: 'flutter',
+    hurt: { pitch: -0.2, tilt: 0.26, lift: 0.16, scaleX: 0.9, scaleY: 1.12, scaleZ: 0.9, lArmZ: -1.5, rArmZ: 1.5, earTilt: 0.3, tailWag: 0.45 },
+    variants: [
+      v('jump-sickle-right',
+        { pitch: 0.26, yaw: -0.4, lift: -0.02, scaleX: 1.13, scaleY: 0.85, scaleZ: 1.13, rArmX: 0.85, rArmZ: 0.6, lArmZ: -1.1, lLegX: 0.3, rLegX: 0.3, lagLock: 0.4 },
+        { pitch: 0.2, yaw: 0.55, tilt: -0.18, lift: 0.36, fwd: 0.14, scaleX: 0.92, scaleY: 1.15, scaleZ: 0.96, rArmX: -1.6, rArmZ: -0.7, rArmLift: 0.18, lArmZ: -1.5, lArmLift: 0.2, armOut: 0.1, rLegX: -0.8, legFwd: 0.16, lLegX: 0.42, earTilt: -0.16, lagLock: 0.85, accessoryFlare: 0.08 },
+        { side: 0.4, height: 1.24 }, 0.06),
+      v('land-spin-sickle-left',
+        { yaw: 0.95, tilt: 0.14, lift: 0.08, scaleY: 0.95, lArmZ: -1.5, lArmLift: 0.24, rArmZ: 0.55, lagLock: 0.55, accessoryFlare: 0.05 },
+        { yaw: -(Math.PI * 2 - 0.6), tilt: -0.14, lift: 0.1, scaleX: 1.06, scaleY: 0.92, scaleZ: 1.06, lArmX: -1.55, lArmZ: 0.75, rArmZ: 1.45, rArmLift: 0.2, armOut: 0.12, lLegX: -0.5, rLegX: 0.45, earTilt: 0.12, tailWag: -0.5, lagLock: 0.9, accessoryFlare: 0.09 },
+        { side: -0.4, height: 1.08 }, 0.07),
+      v('tornado-360',
+        { yaw: -1.25, tilt: 0.12, lift: 0.1, scaleY: 0.95, lArmZ: -0.6, rArmZ: 1.5, rArmLift: 0.24, lagLock: 0.55, accessoryFlare: 0.06 },
+        { yaw: Math.PI * 2 - 0.45, tilt: -0.16, lift: 0.48, scaleX: 0.92, scaleY: 1.16, scaleZ: 0.92, lArmZ: -1.9, rArmZ: 1.9, lArmLift: 0.3, rArmLift: 0.3, armOut: 0.16, lLegX: -0.75, legFwd: 0.16, rLegX: 0.3, earTilt: -0.14, tailWag: 0.5, lagLock: 0.9, accessoryFlare: 0.1 },
+        { side: 0, height: 1.48 }, 0.04),
+    ],
+  },
+  glacius: {
+    tempo: 2.6, bounce: 0.012, basePitch: 0.03, baseLift: 0.01, tiltAmp: 0.04, yawAmp: 0.04,
+    guardArmX: -1.15, guardArmZ: 0.34, armWave: 0.04, stagger: 0.18, legSpread: 0.16,
+    squash: 0.02, tremble: 0.005, microAmp: 0.6, microInterval: 2.8,
+    moveFreq: 4.8, moveHop: 0.05, moveLean: 0.2, moveTilt: 0.13, armSwing: 0.28, armMode: 'skate',
+    hurt: { pitch: -0.12, tilt: -0.3, scaleX: 0.94, scaleY: 1.04, scaleZ: 0.94, lArmZ: -0.55, rArmZ: 0.55, earTilt: 0.26 },
+    variants: [
+      v('crystal-thrust',
+        { pitch: -0.16, yaw: -0.28, scaleX: 1.07, scaleY: 0.94, scaleZ: 1.07, rArmX: 0.7, lArmX: -1.3, lArmLift: 0.14, rLegX: 0.38 },
+        { pitch: 0.38, yaw: 0.24, fwd: 0.27, scaleX: 0.9, scaleY: 1.1, scaleZ: 1.2, rArmX: -1.68, rArmLift: 0.16, lArmX: 0.8, lArmZ: -0.6, lLegX: 0.48, rLegX: -0.58, earTilt: 0.12 },
+        { side: 0.37, height: 1.16 }, 0.1),
+      v('diagonal-ice-sweep',
+        { pitch: 0.14, tilt: 0.22, side: 0.12, scaleX: 1.1, scaleY: 0.9, scaleZ: 1.1, lArmZ: -1.15, rArmZ: 0.45, lLegX: 0.55, rLegX: -0.4 },
+        { pitch: 0.34, tilt: -0.28, side: -0.16, lift: 0.08, fwd: 0.2, scaleX: 0.92, scaleY: 1.06, scaleZ: 1.14, lArmZ: -0.45, rArmZ: 1.35, rArmLift: 0.2, lLegX: -0.85, rLegX: 0.75, legFwd: 0.14, tailWag: 0.35 },
+        { side: -0.32, height: 0.86 }, 0.09),
+      v('triple-needle-fan',
+        { pitch: -0.2, lift: 0.04, scaleX: 1.12, scaleY: 0.9, scaleZ: 1.12, lArmX: -2.35, rArmX: -2.35, lArmLift: 0.32, rArmLift: 0.32, lArmZ: -0.85, rArmZ: 0.85, armOut: 0.1 },
+        { pitch: 0.3, yaw: 0.55, lift: 0.2, fwd: 0.1, scaleX: 0.94, scaleY: 1.14, scaleZ: 1.04, lArmX: -1.35, rArmX: -1.35, lArmZ: -1.55, rArmZ: 1.55, lArmLift: 0.24, rArmLift: 0.24, armOut: 0.16, lLegX: -0.4, rLegX: -0.4, earTilt: -0.12, accessoryFlare: 0.06 },
+        { side: 0, height: 1.42 }, 0.08),
+    ],
+  },
+  naturia: {
+    tempo: 4.9, bounce: 0.042, basePitch: 0.06, baseLift: 0.02, tiltAmp: 0.14, yawAmp: 0.08,
+    guardArmX: -0.5, guardArmZ: 0.82, armWave: 0.28, stagger: 0.14, legSpread: 0.12,
+    squash: 0.04, tremble: 0.004, microAmp: 0.95, microInterval: 1.8,
+    moveFreq: 5.4, moveHop: 0.12, moveLean: 0.14, moveTilt: 0.11, armSwing: 0.42, armMode: 'sway',
+    hurt: { pitch: -0.18, tilt: 0.2, scaleX: 1.22, scaleY: 0.8, scaleZ: 1.22, lArmZ: -1.1, rArmZ: 1.1, earTilt: 0.42, tailWag: 0.55 },
+    variants: [
+      v('half-turn-petal',
+        { yaw: 0.95, tilt: -0.12, lift: 0.05, scaleY: 0.94, rArmZ: 1.45, rArmLift: 0.22, lArmZ: -0.55, lagLock: 0.5, accessoryFlare: 0.05 },
+        { yaw: -2.8, tilt: 0.18, lift: 0.2, scaleX: 0.94, scaleY: 1.13, scaleZ: 0.94, lArmZ: -1.75, rArmZ: 1.75, lArmLift: 0.27, rArmLift: 0.27, armOut: 0.14, lLegX: 0.42, rLegX: -0.5, earTilt: -0.15, tailWag: 0.48, lagLock: 0.9, accessoryFlare: 0.1 },
+        { side: 0.32, height: 1.3 }, 0.05),
+      v('bow-rise-seed-lob',
+        { pitch: 0.52, scaleX: 1.12, scaleY: 0.88, scaleZ: 1.12, lArmX: 0.75, rArmX: -2.05, rArmLift: 0.34, lLegX: 0.28, rLegX: 0.28 },
+        { pitch: -0.28, lift: 0.38, fwd: 0.06, scaleX: 0.9, scaleY: 1.19, scaleZ: 0.9, lArmZ: -1.25, rArmX: -2.8, rArmLift: 0.46, rArmZ: 0.3, lLegX: -0.62, rLegX: -0.62, legFwd: 0.15, earTilt: -0.2, mouthOpen: 0.28 },
+        { side: 0.35, height: 1.55 }, 0.07),
+      v('bloom-open',
+        { pitch: 0.34, lift: -0.01, scaleX: 1.14, scaleY: 0.86, scaleZ: 1.14, lArmX: 0.7, rArmX: 0.7, lArmZ: -0.4, rArmZ: 0.4, earTilt: 0.18 },
+        { pitch: -0.26, lift: 0.3, fwd: 0.08, scaleX: 0.94, scaleY: 1.16, scaleZ: 0.96, lArmX: -2.5, rArmX: -2.5, lArmLift: 0.38, rArmLift: 0.38, lArmZ: -0.95, rArmZ: 0.95, armOut: 0.14, lLegX: -0.55, rLegX: -0.55, legFwd: 0.13, earTilt: -0.2, mouthOpen: 0.3, accessoryFlare: 0.07 },
+        { side: 0, height: 1.5 }, 0.06),
+    ],
+  },
+  umbra: {
+    tempo: 4.2, bounce: 0.03, basePitch: 0.18, baseTilt: 0.21, baseLift: 0, tiltAmp: 0.06, yawAmp: 0.12,
+    guardArmX: -1.15, guardArmZ: 0.48, armWave: 0.12, stagger: 0.28, legSpread: 0.18,
+    squash: 0.032, tremble: 0.006, microAmp: 0.85, microInterval: 2.0,
+    moveFreq: 5.8, moveHop: 0.09, moveLean: 0.3, moveTilt: 0.07, armSwing: 0.38, armMode: 'prowl',
+    hurt: { pitch: 0.16, tilt: -0.24, lift: -0.02, scaleX: 1.26, scaleY: 0.7, scaleZ: 1.26, lArmZ: -0.8, rArmZ: 0.8, earTilt: 0.38 },
+    variants: [
+      v('right-claw-swipe',
+        { pitch: 0.08, yaw: 0.55, scaleX: 1.1, scaleY: 0.9, scaleZ: 1.1, lArmX: -2.15, lArmLift: 0.3, lArmZ: -0.7, rArmX: 0.6, earTilt: -0.2 },
+        { pitch: 0.44, yaw: -0.62, tilt: -0.16, fwd: 0.22, scaleX: 0.9, scaleY: 1.1, scaleZ: 1.16, lArmX: -1.45, lArmZ: 0.85, rArmX: 0.85, rArmZ: 0.65, lLegX: -0.55, rLegX: 0.5, earTilt: 0.14, tailWag: -0.5 },
+        { side: -0.42, height: 1.12 }, 0.1),
+      v('left-claw-swipe',
+        { pitch: 0.08, yaw: -0.55, scaleX: 1.1, scaleY: 0.9, scaleZ: 1.1, rArmX: -2.15, rArmLift: 0.3, rArmZ: 0.7, lArmX: 0.6, earTilt: -0.2 },
+        { pitch: 0.44, yaw: 0.62, tilt: 0.16, lift: 0.12, fwd: 0.22, scaleX: 0.9, scaleY: 1.1, scaleZ: 1.16, rArmX: -1.45, rArmZ: -0.85, lArmX: 0.85, lArmZ: -0.65, rLegX: -0.55, lLegX: 0.5, earTilt: 0.14, tailWag: 0.5 },
+        { side: 0.42, height: 1.12 }, 0.1),
+      v('shadow-back-jump',
+        { pitch: 0.3, lift: -0.03, scaleX: 1.18, scaleY: 0.8, scaleZ: 1.18, lArmX: 0.85, rArmX: 0.85, lArmZ: -0.4, rArmZ: 0.4, earTilt: -0.26 },
+        { pitch: -0.18, yaw: 0.4, tilt: 0.22, lift: 0.34, fwd: -0.16, side: 0.1, scaleX: 0.88, scaleY: 1.2, scaleZ: 0.88, lArmZ: -1.6, rArmX: -1.9, rArmLift: 0.24, lLegX: -0.7, rLegX: 0.55, legFwd: 0.12, tailWag: 0.55, accessoryFlare: 0.07 },
+        { side: 0.4, height: 1.22 }, 0.06),
+    ],
+  },
+};
+
+export function fightStyleFor(definitionId: string): FightStyle {
+  return FIGHT_STYLES[definitionId as FightCharacterId] ?? FIGHT_STYLES.ignis;
+}
+
+export type FightMicroKind = 'sidestep' | 'crouch' | 'shimmy' | 'pawshake';
+const FIGHT_MICRO_KINDS: FightMicroKind[] = ['sidestep', 'crouch', 'shimmy', 'pawshake'];
+const FIGHT_MICRO_SECONDS = 0.34;
+/** Combo resets when the next windup starts this long after recovery. */
+export const FIGHT_COMBO_WINDOW_SECONDS = 2.0;
+
+export interface FightFrame {
+  characterId: string;
+  comboIndex: number;
+  variantName: string;
+  microKind: FightMicroKind | null;
+  microProgress: number;
+  microDir: 1 | -1;
+  /** Sideways lean from turning, radians, bounded. */
+  turnLean: number;
+  hasTarget: boolean;
+  recoveryProgress: number;
+  muzzle: FightMuzzle;
+}
+
+interface FightTrack {
+  characterId: string;
+  combo: number;
+  prevState: UnitState;
+  prevCasting: boolean;
+  lastAttackEndAt: number;
+  lastAttackTargetId: string | null;
+  recoveryDur: number;
+  microIndex: number;
+  microStartAt: number;
+  nextMicroAt: number;
+  prevYaw: number;
+  turnLean: number;
+  lastFrame: FightFrame | null;
+}
+
+/**
+ * Tracks the combo sequence + combat micro-moves per player unit.
+ * Combo advances after each completed recovery and resets on hurt,
+ * ultimate cast, death, wave change, or a long pause between attacks.
+ */
+export class FightStyleDirector {
+  private tracks = new Map<string, FightTrack>();
+  private clock = 0;
+
+  public onEvent(type: string): void {
+    if (
+      type === 'wave_started' || type === 'battle_victory' ||
+      type === 'battle_defeat' || type === 'skill_windup'
+    ) {
+      this.tracks.forEach((t) => {
+        t.combo = 0;
+        t.microStartAt = -Infinity;
+      });
+    }
+  }
+
+  /** Dev probe: set the combo index the next attack will use. */
+  public forceCombo(unitId: string, combo: number): void {
+    const track = this.trackFor(unitId, 'ignis', 0);
+    track.combo = ((Math.floor(combo) % 3) + 3) % 3;
+    track.lastAttackEndAt = this.clock;
+  }
+
+  public frameFor(unitId: string): FightFrame | null {
+    return this.tracks.get(unitId)?.lastFrame ?? null;
+  }
+
+  private trackFor(id: string, characterId: string, yaw: number): FightTrack {
+    let track = this.tracks.get(id);
+    if (!track) {
+      track = {
+        characterId,
+        combo: 0,
+        prevState: UnitState.IDLE,
+        prevCasting: false,
+        lastAttackEndAt: -Infinity,
+        lastAttackTargetId: null,
+        recoveryDur: 0.16,
+        microIndex: hashUnitId(id) % 4,
+        microStartAt: -Infinity,
+        nextMicroAt: this.clock + 1.1 + (hashUnitId(id) % 90) / 100,
+        prevYaw: yaw,
+        turnLean: 0,
+        lastFrame: null,
+      };
+      this.tracks.set(id, track);
+    }
+    return track;
+  }
+
+  public update(
+    units: readonly UnitSnapshot[],
+    phase: GamePhase,
+    dt: number,
+    specialActiveIds: ReadonlySet<string> = new Set(),
+  ): Map<string, FightFrame> {
+    const frames = new Map<string, FightFrame>();
+    if (phase === GamePhase.MAIN_MENU || phase === GamePhase.CHARACTER_SELECT) {
+      this.tracks.clear();
+      return frames;
+    }
+    this.clock += Math.max(0, dt);
+    const now = this.clock;
+    const inBattle = phase === GamePhase.BATTLE || phase === GamePhase.BOSS_BATTLE;
+    const aliveIds = new Set(units.map((u) => u.id));
+    for (const id of [...this.tracks.keys()]) {
+      if (!aliveIds.has(id)) this.tracks.delete(id);
+    }
+
+    for (const unit of units) {
+      if (unit.team !== Team.PLAYER) continue;
+      const track = this.trackFor(unit.id, unit.definitionId, unit.rotationY);
+      if (track.characterId !== unit.definitionId) {
+        track.characterId = unit.definitionId;
+        track.combo = 0;
+        track.microStartAt = -Infinity;
+      }
+      const style = fightStyleFor(unit.definitionId);
+      const casting = Boolean(unit.isCastingSkill);
+      const entered = (s: UnitState): boolean =>
+        unit.state === s && track.prevState !== s;
+
+      // Interruptions reset the combo; a completed recovery advances it.
+      if (
+        entered(UnitState.HURT) || entered(UnitState.DYING) ||
+        entered(UnitState.DEAD) || (casting && !track.prevCasting)
+      ) {
+        track.combo = 0;
+        track.microStartAt = -Infinity;
+      }
+      if (track.prevState === UnitState.RECOVERY && unit.state !== UnitState.RECOVERY) {
+        if (unit.state !== UnitState.HURT && unit.state !== UnitState.DYING) {
+          track.combo = (track.combo + 1) % 3;
+          track.lastAttackEndAt = now;
+        }
+      }
+      if (entered(UnitState.WINDUP)) {
+        if (
+          now - track.lastAttackEndAt > FIGHT_COMBO_WINDOW_SECONDS ||
+          (track.lastAttackTargetId !== null &&
+            unit.targetId !== track.lastAttackTargetId)
+        ) {
+          track.combo = 0;
+        }
+        track.lastAttackTargetId = unit.targetId;
+        track.microStartAt = -Infinity;
+      }
+      if (entered(UnitState.RECOVERY)) {
+        track.recoveryDur = Math.max(0.05, unit.stateTimer);
+      }
+
+      // Turn lean: damped, bounded, decays while attacking.
+      if (dt > 0.0001) {
+        const yawVel = Math.max(-6, Math.min(6, wrapAngle(unit.rotationY - track.prevYaw) / dt));
+        const attacking =
+          unit.state === UnitState.WINDUP || unit.state === UnitState.ATTACKING;
+        const target = attacking
+          ? 0
+          : Math.max(-0.2, Math.min(0.2, -yawVel * 0.045));
+        track.turnLean += (target - track.turnLean) * Math.min(1, dt * 10);
+      }
+      track.prevYaw = unit.rotationY;
+
+      // Combat micro-moves between attacks: small, rotating, never while
+      // a battle special owns the pose or an attack is in flight.
+      const microAge = now - track.microStartAt;
+      let microKind: FightMicroKind | null = null;
+      let microProgress = 0;
+      if (microAge >= 0 && microAge < FIGHT_MICRO_SECONDS) {
+        microKind = FIGHT_MICRO_KINDS[track.microIndex % FIGHT_MICRO_KINDS.length];
+        microProgress = microAge / FIGHT_MICRO_SECONDS;
+      } else if (
+        inBattle && !casting && !specialActiveIds.has(unit.id) &&
+        (unit.state === UnitState.IDLE || unit.state === UnitState.MOVING) &&
+        (unit.targetId !== null || unit.state === UnitState.MOVING) &&
+        now >= track.nextMicroAt
+      ) {
+        track.microIndex += 1;
+        track.microStartAt = now;
+        track.nextMicroAt =
+          now + style.microInterval + (hashUnitId(unit.id) % 60) / 100;
+        microKind = FIGHT_MICRO_KINDS[track.microIndex % FIGHT_MICRO_KINDS.length];
+        microProgress = 0;
+      }
+      if (unit.state !== UnitState.IDLE && unit.state !== UnitState.MOVING) {
+        microKind = null;
+      }
+
+      const variant = style.variants[track.combo];
+      const frame: FightFrame = {
+        characterId: unit.definitionId,
+        comboIndex: track.combo,
+        variantName: variant.name,
+        microKind,
+        microProgress,
+        microDir: track.microIndex % 2 === 0 ? 1 : -1,
+        turnLean: track.turnLean,
+        hasTarget: unit.targetId !== null,
+        recoveryProgress: unit.state === UnitState.RECOVERY
+          ? clamp01(1 - unit.stateTimer / track.recoveryDur)
+          : 0,
+        muzzle: variant.muzzle,
+      };
+      track.lastFrame = frame;
+      frames.set(unit.id, frame);
+      track.prevState = unit.state;
+      track.prevCasting = casting;
+    }
+    return frames;
+  }
+}
+
+/** Per-character combat stance: guard arms + bounce at its own tempo. */
+export function sampleFightStance(
+  style: FightStyle,
+  time: number,
+  hasTarget: boolean,
+): MotionPose {
+  const amp = hasTarget ? 1 : 0.55;
+  const beat = Math.sin(time * style.tempo);
+  const beat2 = Math.sin(time * style.tempo * 0.5 + 1.3);
+  return pose({
+    pitch: style.basePitch + beat * 0.03 * amp,
+    yaw: beat2 * style.yawAmp * amp,
+    tilt: (style.baseTilt ?? 0) + beat2 * style.tiltAmp * amp,
+    lift: style.baseLift + Math.abs(beat) * style.bounce * amp,
+    scaleX: 1 + beat * style.squash * amp,
+    scaleY: 1 - beat * style.squash * amp,
+    scaleZ: 1 + beat * style.squash * amp,
+    lArmX: style.guardArmX + beat * style.armWave * amp,
+    rArmX: style.guardArmX - beat * style.armWave * amp,
+    lArmZ: -style.guardArmZ - Math.max(0, beat) * 0.12 * amp,
+    rArmZ: style.guardArmZ + Math.max(0, -beat) * 0.12 * amp,
+    armOut: 0.05 + style.guardArmZ * 0.05,
+    lLegX: -style.stagger,
+    rLegX: style.stagger,
+    lLegZ: -style.legSpread,
+    rLegZ: style.legSpread,
+    earTilt: beat * 0.08 * amp,
+    tailWag: Math.sin(time * style.tempo * 0.8) * 0.3 * amp,
+  });
+}
+
+function sampleFightMove(style: FightStyle, unit: UnitSnapshot, time: number): MotionPose {
+  const stride = unit.walkDistance * style.moveFreq;
+  const swing = Math.sin(stride);
+  const hop = Math.abs(Math.sin(stride));
+  const out = pose({
+    pitch: style.moveLean,
+    tilt: swing * style.moveTilt,
+    lift: style.baseLift * 0.6 + hop * style.moveHop,
+    scaleX: 1 + (1 - hop) * style.squash * 1.4,
+    scaleY: 1 - (1 - hop) * style.squash * 1.6 + hop * 0.02,
+    scaleZ: 1 + (1 - hop) * style.squash * 1.4,
+    lLegX: swing * 0.6,
+    rLegX: -swing * 0.6,
+    lLegZ: -style.legSpread * 0.7,
+    rLegZ: style.legSpread * 0.7,
+    earTilt: -0.1 - hop * 0.08,
+    tailWag: Math.sin(time * 6.2) * 0.32,
+  });
+  switch (style.armMode) {
+    case 'pump': // Ignis/Voltix: fists pumping against the stride
+      out.lArmX = style.guardArmX * 0.7 - swing * style.armSwing;
+      out.rArmX = style.guardArmX * 0.7 + swing * style.armSwing;
+      out.lArmZ = -0.35; out.rArmZ = 0.35;
+      break;
+    case 'sway': // Aqualis/Naturia: arms flowing side to side
+      out.lArmX = -0.45 + swing * style.armSwing * 0.6;
+      out.rArmX = -0.45 - swing * style.armSwing * 0.6;
+      out.lArmZ = -0.85 + swing * 0.3;
+      out.rArmZ = 0.85 + swing * 0.3;
+      out.side = Math.sin(stride * 0.5) * 0.05;
+      break;
+    case 'waddle': // Terron: heavy side-to-side rock, arms low
+      out.lArmX = -swing * style.armSwing;
+      out.rArmX = swing * style.armSwing;
+      out.lArmZ = -0.5; out.rArmZ = 0.5;
+      out.side = swing * 0.045;
+      break;
+    case 'flutter': // Zephyra: arms trailing like wings, gliding hops
+      out.lArmX = 0.55 + Math.sin(time * 7.5) * 0.22;
+      out.rArmX = 0.55 - Math.sin(time * 7.5) * 0.22;
+      out.lArmZ = -1.05; out.rArmZ = 1.05;
+      out.lift += 0.05;
+      out.yaw = Math.sin(stride * 0.5) * 0.09;
+      break;
+    case 'skate': // Glacius: long glide, one arm back, legs scissoring wide
+      out.lArmX = -0.9 - swing * style.armSwing;
+      out.rArmX = 0.65 + swing * style.armSwing;
+      out.lArmZ = -0.4; out.rArmZ = 0.75;
+      out.lLegX = swing * 0.85;
+      out.rLegX = -swing * 0.85;
+      out.side = Math.sin(stride * 0.5) * 0.07;
+      break;
+    case 'prowl': // Umbra: low creep, claws forward, zigzag sway
+      out.lArmX = -1.05 - swing * style.armSwing * 0.7;
+      out.rArmX = -1.05 + swing * style.armSwing * 0.7;
+      out.lArmZ = -0.45; out.rArmZ = 0.45;
+      out.side = Math.sin(stride * 0.5) * 0.08;
+      out.yaw = Math.sin(stride * 0.5) * 0.12;
+      break;
+    default:
+      out.lArmX = -swing * style.armSwing;
+      out.rArmX = swing * style.armSwing;
+  }
+  return out;
+}
+
+/** Small between-attack beats; neutral at both ends, character-scaled. */
+export function sampleFightMicro(
+  kind: FightMicroKind,
+  p: number,
+  dir: 1 | -1,
+  amp: number,
+): MotionPose {
+  const a = Math.sin(clamp01(p) * Math.PI);
+  switch (kind) {
+    case 'sidestep': { // hop sideways and land with a squash
+      const land = envelope(p, 0.72, 0.96);
+      return pose({
+        side: dir * 0.13 * amp * Math.sin(clamp01(p) * Math.PI * 0.5) * (1 - smoothstep(0.8, 1, p)),
+        lift: 0.13 * amp * a,
+        tilt: dir * 0.16 * amp * a,
+        scaleX: 1 + land * 0.09 * amp,
+        scaleY: 1 - land * 0.11 * amp,
+        scaleZ: 1 + land * 0.09 * amp,
+        lArmZ: -0.75 * amp * a, rArmZ: 0.75 * amp * a,
+        lLegX: -0.4 * a, rLegX: 0.35 * a,
+        earTilt: -0.12 * a,
+      });
+    }
+    case 'crouch': // anticipation dip, paws pulled back
+      return pose({
+        pitch: 0.2 * amp * a,
+        lift: -0.015 * a,
+        scaleX: 1 + 0.13 * amp * a,
+        scaleY: 1 - 0.16 * amp * a,
+        scaleZ: 1 + 0.13 * amp * a,
+        lArmX: 0.65 * amp * a, rArmX: 0.65 * amp * a,
+        lLegX: 0.3 * a, rLegX: 0.3 * a,
+        earTilt: -0.18 * a,
+      });
+    case 'shimmy': // shoulder wiggle, guard stays up
+      return pose({
+        yaw: Math.sin(p * Math.PI * 4) * 0.22 * amp * a,
+        tilt: Math.sin(p * Math.PI * 4 + 0.8) * 0.13 * amp * a,
+        lift: 0.035 * amp * Math.abs(Math.sin(p * Math.PI * 4)) * a,
+        lArmX: -0.35 * amp * a + Math.sin(p * Math.PI * 4) * 0.3 * amp * a,
+        rArmX: -0.35 * amp * a - Math.sin(p * Math.PI * 4) * 0.3 * amp * a,
+        tailWag: Math.sin(p * Math.PI * 6) * 0.4 * amp * a,
+      });
+    case 'pawshake': { // one paw up, shaking off, little hop
+      const paw = dir > 0
+        ? { rArmZ: 2.15 * amp * a, rArmLift: 0.42 * amp * a, rArmX: Math.sin(p * Math.PI * 7) * 0.35 * amp * a }
+        : { lArmZ: -2.15 * amp * a, lArmLift: 0.42 * amp * a, lArmX: Math.sin(p * Math.PI * 7) * 0.35 * amp * a };
+      return pose({
+        tilt: -dir * 0.12 * amp * a,
+        lift: 0.07 * amp * a,
+        scaleY: 1 + 0.05 * amp * a,
+        armOut: 0.08 * amp * a,
+        earTilt: 0.14 * a,
+        tailWag: Math.sin(p * Math.PI * 5) * 0.35 * amp * a,
+        ...paw,
+      });
+    }
+  }
+}
+
+/**
+ * Base combat pose for the player. The caller keeps priority:
+ * death/spawn/cast and battle specials are handled outside this.
+ */
+export function samplePlayerFightPose(
+  unit: UnitSnapshot,
+  frame: FightFrame,
+  time: number,
+): MotionPose {
+  const style = fightStyleFor(frame.characterId);
+  const variant = style.variants[frame.comboIndex % 3];
+  const stance = sampleFightStance(style, time, frame.hasTarget);
+  let out: MotionPose;
+
+  if (unit.state === UnitState.HURT) {
+    out = pose({ tailWag: Math.sin(time * 9) * 0.3, ...style.hurt });
+  } else if (unit.state === UnitState.WINDUP) {
+    const p = smoothstep(0, 1, clamp01(unit.windupProgress));
+    out = lerpPose(stance, pose(variant.windup), p);
+    out.side += Math.sin(time * 42) * style.tremble * p;
+    out.tailWag += Math.sin(time * 8) * 0.18 * p;
+  } else if (unit.state === UnitState.ATTACKING) {
+    // The projectile leaves immediately, so the strike reads at once and
+    // settles through the short attacking window.
+    const strikeProgress = clamp01(1 - unit.stateTimer / 0.08);
+    const k = easeOutCubic(Math.min(1, 0.4 + strikeProgress * 1.5));
+    out = lerpPose(pose(variant.windup), pose(variant.strike), k);
+  } else if (unit.state === UnitState.RECOVERY) {
+    const rp = clamp01(frame.recoveryProgress);
+    out = lerpPose(pose(variant.strike), stance, easeInOutQuad(rp));
+    // Recoil drift + landing squash for airborne strikes.
+    out.fwd -= variant.recoil * Math.sin(rp * Math.PI * 0.5) * (1 - rp);
+    const strikeLift = variant.strike.lift ?? 0;
+    if (strikeLift > 0.12) {
+      const land = smoothstep(0.3, 0.55, rp) * (1 - smoothstep(0.8, 1, rp));
+      const squash = land * Math.min(0.16, strikeLift * 0.34);
+      out.scaleY -= squash;
+      out.scaleX += squash * 0.85;
+      out.scaleZ += squash * 0.85;
+    }
+  } else if (unit.state === UnitState.MOVING) {
+    out = sampleFightMove(style, unit, time);
+  } else {
+    out = stance;
+  }
+
+  // Silhouette help at phone size: paws read from behind too.
+  if (
+    unit.state === UnitState.WINDUP || unit.state === UnitState.ATTACKING ||
+    unit.state === UnitState.RECOVERY
+  ) {
+    out.armOut += 0.07;
+  }
+  if (
+    frame.microKind &&
+    (unit.state === UnitState.IDLE || unit.state === UnitState.MOVING)
+  ) {
+    out = addPoseDelta(
+      out,
+      sampleFightMicro(frame.microKind, frame.microProgress, frame.microDir, style.microAmp),
+      1,
+    );
+  }
+  if (unit.state !== UnitState.HURT && unit.state !== UnitState.ATTACKING) {
+    out.tilt += frame.turnLean;
+  }
+  return out;
+}

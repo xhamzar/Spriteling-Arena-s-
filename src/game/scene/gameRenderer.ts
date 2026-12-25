@@ -24,6 +24,7 @@ import {
 } from './plushRigBuilder';
 import {
   BattleMotionDirector,
+  FightStyleDirector,
   type SpecialFrame,
   type SpecialKind,
 } from './plushMotion';
@@ -99,6 +100,8 @@ export class GameRenderer {
   private previewMode: 'studio' | 'ingame' = 'studio';
   /** Battle visual specials (roll/dash/spin/dizzy/cheer/...), visual only. */
   private readonly motionDirector = new BattleMotionDirector();
+  /** Per-character fighting styles: stance + 3-variant attack combo. */
+  private readonly fightDirector = new FightStyleDirector();
   private prevSimTime: number | null = null;
   private prevSpecialProgress = new Map<string, number>();
   /** Dev probe: freeze the studio preview at an exact animation time. */
@@ -332,6 +335,12 @@ export class GameRenderer {
     this.syncNow();
   }
 
+  /** Dev probe: set the fighting-style combo index the next attack uses. */
+  public forceFightComboForProbe(combo: number): void {
+    const player = this.engine.getPrimaryPlayer();
+    if (player) this.fightDirector.forceCombo(player.id, combo);
+  }
+
   /**
    * Dev probe: all five enemies side by side facing the camera, frozen
    * in one combat state (idle/moving/windup/attack/hurt/dying/spawning/
@@ -487,6 +496,7 @@ export class GameRenderer {
 
   private handleCombatEvent = (event: CombatEvent): void => {
     this.motionDirector.onEvent(event.type);
+    this.fightDirector.onEvent(event.type);
     const x = event.x ?? 0;
     const z = event.z ?? 0;
     const playerProfile = getCharacterById(this.activeSpritelingId);
@@ -504,8 +514,11 @@ export class GameRenderer {
       case 'projectile_fired': {
         this.sound.playFireCast(Boolean(event.isCrit));
         const style = event.element ?? 'Enemy';
+        const paw = event.team === Team.PLAYER && event.sourceId
+          ? this.fightDirector.frameFor(event.sourceId)?.muzzle ?? null
+          : null;
         this.basicAttackFx.spawnMuzzle(
-          x, z, event.dirX ?? 0, event.dirZ ?? 1, style, Boolean(event.isCrit),
+          x, z, event.dirX ?? 0, event.dirZ ?? 1, style, Boolean(event.isCrit), paw,
         );
         if (event.isCrit) {
           this.skillVfx.spawnStarFlare(x, 1.05, z, elemHex, 1.35, 0.16, 0.85, false);
@@ -784,6 +797,16 @@ export class GameRenderer {
       inBattle ? simDelta : dt,
     );
     this.spawnSpecialCues(units, specialFrames);
+    const specialActiveIds = new Set<string>();
+    specialFrames.forEach((frame, id) => {
+      if (!frame.cancelFrom) specialActiveIds.add(id);
+    });
+    const fightFrames = this.fightDirector.update(
+      units,
+      phase,
+      inBattle ? simDelta : dt,
+      specialActiveIds,
+    );
 
     for (let i = 0; i < units.length; i++) {
       const unit = units[i];
@@ -829,6 +852,7 @@ export class GameRenderer {
           this.engine.config.deathTransitionDuration,
           dt,
           specialFrames.get(unit.id) ?? null,
+          fightFrames.get(unit.id) ?? null,
         );
       }
     }

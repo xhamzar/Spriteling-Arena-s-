@@ -213,6 +213,21 @@ export default function App() {
       renderer.advanceVfxForProbe(0, true);
       renderer.syncNow();
     }
+    // Dev probe: ?autostart=1&char=ignis&fightstep=6&fightcombo=0
+    //   (interleaved sim+render steps so the attack combo cycles
+    //   naturally, then freeze that ordinary-battle frame)
+    if (params.get('autostart') === '1' && params.has('fightstep')) {
+      if (params.has('fightcombo')) {
+        renderer.forceFightComboForProbe(Number(params.get('fightcombo')) || 0);
+      }
+      const steps = Math.round(Math.max(0, Number(params.get('fightstep')) || 0) * 60);
+      for (let i = 0; i < steps; i++) {
+        engine.fixedStep(1 / 60);
+        renderer.syncNow();
+      }
+      renderer.advanceVfxForProbe(0, true);
+      renderer.syncNow();
+    }
     if (params.get('autostart') === '1' && params.get('special')) {
       for (let i = 0; i < 30; i++) engine.fixedStep(1 / 60);
       renderer.syncNow();

@@ -3,11 +3,18 @@ import test from 'node:test';
 import { EnemyArchetype, GamePhase, Team, UnitState, type UnitSnapshot } from '../types';
 import {
   BattleMotionDirector,
+  FIGHT_STYLES,
+  FightStyleDirector,
+  fightStyleFor,
+  sampleFightMicro,
+  sampleFightStance,
+  samplePlayerFightPose,
   neutralPose,
   pitchGroundLift,
   sampleSpecial,
   sampleStudioMotion,
   wrapAngle,
+  type FightFrame,
   type MotionGeom,
   type SpecialKind,
 } from './plushMotion';
@@ -383,4 +390,241 @@ test('director: king roars on phase change, idle enemies beat offset', () => {
     if (frame?.started) kinds.push(frame.kind);
   }
   assert.deepEqual(kinds, ['roar']);
+});
+
+/* ------------------------------------------------------------------ */
+/* Fighting styles: stance + 3-variant combo per character.           */
+/* ------------------------------------------------------------------ */
+
+
+const FIGHT_CHARS = [
+  'ignis', 'aqualis', 'terron', 'voltix',
+  'zephyra', 'glacius', 'naturia', 'umbra',
+] as const;
+
+function fightFrame(partial: Partial<FightFrame>): FightFrame {
+  return {
+    characterId: 'ignis', comboIndex: 0, variantName: 'ember-punch',
+    microKind: null, microProgress: 0, microDir: 1, turnLean: 0,
+    hasTarget: true, recoveryProgress: 0,
+    muzzle: { side: 0, height: 1.02 },
+    ...partial,
+  };
+}
+
+function poseDistance(
+  a: ReturnType<typeof neutralPose>,
+  b: ReturnType<typeof neutralPose>,
+): number {
+  const keys = [
+    'pitch', 'tilt', 'lift', 'fwd', 'side', 'scaleX', 'scaleY',
+    'lArmX', 'rArmX', 'lArmZ', 'rArmZ', 'lLegX', 'rLegX',
+    'lArmLift', 'rArmLift',
+  ] as const;
+  let d = Math.abs(wrapAngle(a.yaw - b.yaw));
+  for (const k of keys) d += Math.abs(a[k] - b[k]);
+  return d;
+}
+
+test('fighting styles: 8 characters, 3 distinct readable variants each', () => {
+  for (const charId of FIGHT_CHARS) {
+    const style = FIGHT_STYLES[charId];
+    assert.equal(style.variants.length, 3, charId);
+    const names = new Set(style.variants.map((x) => x.name));
+    assert.equal(names.size, 3, `${charId} variant names`);
+    const strikes = style.variants.map((_, combo) => samplePlayerFightPose(
+      unit({ definitionId: charId, state: UnitState.ATTACKING, stateTimer: 0.04 }),
+      fightFrame({ characterId: charId, comboIndex: combo }),
+      2.0,
+    ));
+    for (let i = 0; i < 3; i++) {
+      for (let j = i + 1; j < 3; j++) {
+        assert.ok(
+          poseDistance(strikes[i], strikes[j]) > 0.9,
+          `${charId} strike ${i} vs ${j} too similar: ${poseDistance(strikes[i], strikes[j])}`,
+        );
+      }
+      // Readable at phone size, never covering enemy/telegraph.
+      assert.ok(Math.abs(strikes[i].fwd) <= 0.32, `${charId} fwd ${strikes[i].fwd}`);
+      assert.ok(Math.abs(strikes[i].side) <= 0.2, `${charId} side ${strikes[i].side}`);
+      assert.ok(strikes[i].lift <= 0.55 && strikes[i].lift >= -0.06, `${charId} lift ${strikes[i].lift}`);
+      // Windup anticipation differs from the strike it leads into.
+      const windup = samplePlayerFightPose(
+        unit({ definitionId: charId, state: UnitState.WINDUP, windupProgress: 1 }),
+        fightFrame({ characterId: charId, comboIndex: i }),
+        2.0,
+      );
+      assert.ok(poseDistance(windup, strikes[i]) > 0.7, `${charId} windup ${i} ~= strike`);
+    }
+    // Muzzle follows the striking paw: heights/sides vary per variant.
+    const muzzles = style.variants.map((x) => `${x.muzzle.side}/${x.muzzle.height}`);
+    assert.ok(new Set(muzzles).size >= 2, `${charId} muzzle variety`);
+    // Recovery ends back at the stance (exact neutral-ish end pose).
+    const recovered = samplePlayerFightPose(
+      unit({ definitionId: charId, state: UnitState.RECOVERY, stateTimer: 0 }),
+      fightFrame({ characterId: charId, comboIndex: 0, recoveryProgress: 1 }),
+      2.0,
+    );
+    const stance = sampleFightStance(style, 2.0, true);
+    assert.ok(poseDistance(recovered, stance) < 0.05, `${charId} recovery end drift`);
+  }
+});
+
+test('fighting styles: stances, locomotion and hurt recoil differ per character', () => {
+  const stances = FIGHT_CHARS.map((c) => sampleFightStance(fightStyleFor(c), 1.7, true));
+  const moves = FIGHT_CHARS.map((c) => samplePlayerFightPose(
+    unit({ definitionId: c, state: UnitState.MOVING, walkDistance: 3.1 }),
+    fightFrame({ characterId: c }),
+    1.7,
+  ));
+  const hurts = FIGHT_CHARS.map((c) => samplePlayerFightPose(
+    unit({ definitionId: c, state: UnitState.HURT }),
+    fightFrame({ characterId: c }),
+    1.7,
+  ));
+  for (const [label, poses] of [['stance', stances], ['move', moves], ['hurt', hurts]] as const) {
+    let distinctPairs = 0;
+    let pairs = 0;
+    for (let i = 0; i < poses.length; i++) {
+      for (let j = i + 1; j < poses.length; j++) {
+        pairs += 1;
+        if (poseDistance(poses[i], poses[j]) > 0.35) distinctPairs += 1;
+      }
+    }
+    assert.ok(distinctPairs >= pairs - 3, `${label}: only ${distinctPairs}/${pairs} distinct`);
+  }
+});
+
+function runAttackCycle(
+  director: FightStyleDirector,
+  charId: string,
+  secondsBetween = 0.4,
+): number {
+  // windup -> attacking -> recovery -> idle; returns combo used.
+  const seq: Array<Partial<UnitSnapshot>> = [
+    { state: UnitState.WINDUP, windupProgress: 0.5 },
+    { state: UnitState.ATTACKING, stateTimer: 0.04 },
+    { state: UnitState.RECOVERY, stateTimer: 0.16 },
+    { state: UnitState.RECOVERY, stateTimer: 0.02 },
+    { state: UnitState.IDLE },
+  ];
+  let combo = -1;
+  for (const step of seq) {
+    const frames = director.update(
+      [unit({ id: 'p1', definitionId: charId, targetId: 'e1', ...step })],
+      GamePhase.BATTLE,
+      1 / 60,
+    );
+    combo = frames.get('p1')?.comboIndex ?? combo;
+  }
+  const idleSteps = Math.round(secondsBetween * 60);
+  for (let i = 0; i < idleSteps; i++) {
+    director.update(
+      [unit({ id: 'p1', definitionId: charId, targetId: 'e1', state: UnitState.IDLE })],
+      GamePhase.BATTLE,
+      1 / 60,
+    );
+  }
+  return combo;
+}
+
+test('combo cycles 0-1-2-0 across consecutive attacks', () => {
+  const director = new FightStyleDirector();
+  const used = [
+    runAttackCycle(director, 'ignis'),
+    runAttackCycle(director, 'ignis'),
+    runAttackCycle(director, 'ignis'),
+    runAttackCycle(director, 'ignis'),
+  ];
+  // Frame after recovery shows the *next* combo; sequence still cycles.
+  assert.deepEqual(used, [1, 2, 0, 1]);
+  const names = new Set(
+    [0, 1, 2].map((combo) => FIGHT_STYLES.ignis.variants[combo].name),
+  );
+  assert.equal(names.size, 3);
+});
+
+test('combo resets after hurt, ultimate cast, and a long pause', () => {
+  const hurt = new FightStyleDirector();
+  runAttackCycle(hurt, 'voltix');
+  runAttackCycle(hurt, 'voltix');
+  hurt.update(
+    [unit({ id: 'p1', definitionId: 'voltix', state: UnitState.HURT })],
+    GamePhase.BATTLE, 1 / 60,
+  );
+  const afterHurt = hurt.update(
+    [unit({ id: 'p1', definitionId: 'voltix', state: UnitState.WINDUP, targetId: 'e1' })],
+    GamePhase.BATTLE, 1 / 60,
+  );
+  assert.equal(afterHurt.get('p1')?.comboIndex, 0);
+
+  const cast = new FightStyleDirector();
+  runAttackCycle(cast, 'umbra');
+  cast.update(
+    [unit({ id: 'p1', definitionId: 'umbra', isCastingSkill: true, skillProgress: 0.2 })],
+    GamePhase.BATTLE, 1 / 60,
+  );
+  const afterCast = cast.update(
+    [unit({ id: 'p1', definitionId: 'umbra', state: UnitState.WINDUP, targetId: 'e1' })],
+    GamePhase.BATTLE, 1 / 60,
+  );
+  assert.equal(afterCast.get('p1')?.comboIndex, 0);
+
+  const pause = new FightStyleDirector();
+  runAttackCycle(pause, 'zephyra', 3.2); // idle past the combo window
+  const afterPause = pause.update(
+    [unit({ id: 'p1', definitionId: 'zephyra', state: UnitState.WINDUP, targetId: 'e1' })],
+    GamePhase.BATTLE, 1 / 60,
+  );
+  assert.equal(afterPause.get('p1')?.comboIndex, 0);
+
+  const wave = new FightStyleDirector();
+  runAttackCycle(wave, 'terron');
+  wave.onEvent('wave_started');
+  const afterWave = wave.update(
+    [unit({ id: 'p1', definitionId: 'terron', state: UnitState.WINDUP, targetId: 'e1' })],
+    GamePhase.BATTLE, 1 / 60,
+  );
+  assert.equal(afterWave.get('p1')?.comboIndex, 0);
+});
+
+test('micro-moves rotate, stay small, end neutral, yield to specials', () => {
+  for (const kind of ['sidestep', 'crouch', 'shimmy', 'pawshake'] as const) {
+    assertNeutral(sampleFightMicro(kind, 0, 1, 1), `${kind}@0`);
+    assertNeutral(sampleFightMicro(kind, 1, 1, 1), `${kind}@1`);
+    const mid = sampleFightMicro(kind, 0.5, 1, 1.15);
+    assert.ok(Math.abs(mid.side) <= 0.16, `${kind} side ${mid.side}`);
+    assert.ok(mid.lift <= 0.16, `${kind} lift ${mid.lift}`);
+  }
+  const director = new FightStyleDirector();
+  const kinds: string[] = [];
+  for (let i = 0; i < 60 * 12; i++) {
+    const frames = director.update(
+      [unit({ id: 'p1', definitionId: 'aqualis', state: UnitState.IDLE, targetId: 'e1' })],
+      GamePhase.BATTLE,
+      1 / 60,
+    );
+    const frame = frames.get('p1');
+    if (frame?.microKind && frame.microProgress === 0) kinds.push(frame.microKind);
+    assert.ok(Math.abs(frame?.turnLean ?? 0) <= 0.2, 'turn lean bounded');
+  }
+  assert.ok(kinds.length >= 3, `micro starts: ${kinds.join(',')}`);
+  assert.ok(new Set(kinds).size >= 3, `micro variety: ${kinds.join(',')}`);
+  for (let i = 1; i < kinds.length; i++) {
+    assert.notEqual(kinds[i], kinds[i - 1], 'micro never repeats back-to-back');
+  }
+
+  // A running battle special suppresses micro starts entirely.
+  const suppressed = new FightStyleDirector();
+  let started = 0;
+  for (let i = 0; i < 60 * 6; i++) {
+    const frames = suppressed.update(
+      [unit({ id: 'p1', definitionId: 'ignis', state: UnitState.MOVING, targetId: 'e1' })],
+      GamePhase.BATTLE,
+      1 / 60,
+      new Set(['p1']),
+    );
+    if (frames.get('p1')?.microKind) started += 1;
+  }
+  assert.equal(started, 0);
 });

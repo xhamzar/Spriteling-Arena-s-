@@ -14,9 +14,11 @@ import {
   DEFAULT_MOTION_GEOM,
   lerpPose,
   neutralPose,
+  samplePlayerFightPose,
   sampleSpecial,
   sampleStudioMotion,
   wrapAngle,
+  type FightFrame,
   type MotionGeom,
   type MotionPose,
   type SpecialFrame,
@@ -3557,6 +3559,7 @@ export function updatePlushCombatRig(
   deathDuration: number,
   dt = 0.016,
   special: SpecialFrame | null = null,
+  fight: FightFrame | null = null,
 ): void {
   rig.root.position.set(unit.x, 0, unit.z);
 
@@ -3649,6 +3652,11 @@ export function updatePlushCombatRig(
   let poseOut: MotionPose = { ...neutralPose(), tailWag: Math.sin(time * 5.2) * 0.22 };
   if (rig.enemyArchetype && !isCasting) {
     poseOut = sampleEnemyPose(rig.enemyArchetype, unit, time);
+  } else if (fight && !isCasting) {
+    // Per-character fighting style: stance / locomotion / 3-variant
+    // attack combo / hurt recoil. Cast (below) and death/spawn (above)
+    // keep priority; battle specials overlay idle/move further down.
+    poseOut = samplePlayerFightPose(unit, fight, time);
   } else if (isCasting) {
     // Badass power-up crouch -> heroic upward leap right before detonation!
     if (castP < 0.72) {
@@ -3750,6 +3758,13 @@ export function updatePlushCombatRig(
   if (rig.enemyArchetype) animateEnemyParts(rig, unit, time, special, 0, 1);
   if (special && !special.cancelFrom && special.kind === 'dizzy') {
     rig.eyesSlot.scale.set(1.15, 0.3, 1);
+  } else if (fight && unit.state !== UnitState.HURT) {
+    // Gentle battle blink, offset per unit so it never syncs arena-wide.
+    const blinkCycle = (time + (hashUnitId(unit.id) % 100) / 40) % 3.4;
+    const blinkScaleY = blinkCycle > 3.22
+      ? Math.max(0.12, Math.abs(Math.cos(((blinkCycle - 3.22) / 0.18) * Math.PI)))
+      : 1;
+    rig.eyesSlot.scale.set(1, blinkScaleY, 1);
   } else {
     rig.eyesSlot.scale.set(1, 1, 1);
   }

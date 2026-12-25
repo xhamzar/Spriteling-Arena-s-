@@ -530,7 +530,15 @@ export class BasicAttackFx {
   public spawnMuzzle(
     x: number, z: number, dirX: number, dirZ: number,
     style: BasicAttackStyle, crit: boolean,
+    // Visual-only alignment with the striking paw of the current
+    // fighting-style variant; projectile origin/hitbox are untouched.
+    paw: { side: number; height: number } | null = null,
   ): void {
+    const side = paw?.side ?? 0;
+    const height = paw?.height ?? 1.02;
+    // Right-hand vector for the attack direction.
+    const mx = x + dirZ * side;
+    const mz = z - dirX * side;
     const pal = BASIC_ATTACK_PALETTES[style];
     const ring = this.nextRing();
     ring.age = 0;
@@ -539,7 +547,7 @@ export class BasicAttackFx {
     ring.startScale = crit ? 0.55 : 0.42;
     ring.endScale = crit ? 1.25 : 0.95;
     ring.mat.color.setHex(pal.bright);
-    ring.mesh.position.set(x + dirX * 0.25, 1.02, z + dirZ * 0.25);
+    ring.mesh.position.set(mx + dirX * 0.25, height, mz + dirZ * 0.25);
     ring.mesh.rotation.set(0, Math.atan2(dirX, dirZ), 0);
     ring.mesh.visible = true;
 
@@ -550,7 +558,7 @@ export class BasicAttackFx {
       const sin = Math.sin(spread);
       const vx = (dirX * cos - dirZ * sin) * (3.4 + (i % 3) * 0.9);
       const vz = (dirX * sin + dirZ * cos) * (3.4 + (i % 3) * 0.9);
-      this.spawnShard(style, x, 1.02, z, vx, 0.7 + (i % 2) * 0.9, vz,
+      this.spawnShard(style, mx, height, mz, vx, 0.7 + (i % 2) * 0.9, vz,
         i % 3 === 0 ? pal.bright : pal.core, crit ? 0.34 : 0.27, 0.26, 3.5);
     }
   }
