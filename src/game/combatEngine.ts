@@ -453,6 +453,12 @@ export class CombatEngine {
     this.beginWave(1);
   }
 
+  /** Dev probe: jump straight to the Game Over / Victory panel. */
+  public probeEndPhase(victory: boolean): void {
+    if (victory) this.finishVictory();
+    else this.triggerGameOver();
+  }
+
   public startWaveForTesting(waveNumber: number): void {
     this.currentWaveNumber = Math.max(1, waveNumber);
     this.pendingOutcome = null;

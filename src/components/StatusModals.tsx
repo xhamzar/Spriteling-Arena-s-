@@ -1,10 +1,13 @@
 import { GamePhase, type HudSnapshot, type RewardOption } from '../game/types';
+import type { CharacterCustomization } from '../game/data/customization';
 import { UiIcon, uiPalette, type UiIconName } from './Icons';
 import { GameIcon, GoldCoinIcon } from './ItemIcons';
+import { EndPlushStage3D } from './EndPlushStage3D';
 import { useDialogFocus } from './useDialogFocus';
 
 interface StatusModalsProps {
   hud: HudSnapshot;
+  customization: CharacterCustomization;
   onResume: () => void;
   onRestart: () => void;
   onMainMenu: () => void;
@@ -27,7 +30,7 @@ function formatDuration(sec: number): string {
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
-export function StatusModals({ hud, onResume, onRestart, onMainMenu, onOpenSettings, onChooseReward }: StatusModalsProps) {
+export function StatusModals({ hud, customization, onResume, onRestart, onMainMenu, onOpenSettings, onChooseReward }: StatusModalsProps) {
   const dialogRef = useDialogFocus<HTMLDivElement>(hud.phase);
   const scope = {
     className: 'ui-scope ui-overlay z-30',
@@ -142,7 +145,7 @@ export function StatusModals({ hud, onResume, onRestart, onMainMenu, onOpenSetti
     return (
       <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true"
         aria-label={isVictory ? 'Victory' : 'Defeat'} {...scope}>
-        <div className="ui-panel ui-dialog max-w-[440px]">
+        <div className="ui-panel ui-dialog end-dialog max-w-[440px]">
           <div className="ui-dialog-head">
             <span className={`ui-dialog-icon ${isVictory ? '' : '!text-[#fb4d6d]'}`} aria-hidden="true">
               <UiIcon name={isVictory ? 'trophy' : 'skull'} />
@@ -154,6 +157,12 @@ export function StatusModals({ hud, onResume, onRestart, onMainMenu, onOpenSetti
               </span>
             </span>
           </div>
+
+          <EndPlushStage3D
+            isVictory={isVictory}
+            characterId={hud.selectedCharacterId}
+            look={customization}
+          />
 
           <div className="ui-dialog-scroll">
             <div className="grid grid-cols-3 gap-2">

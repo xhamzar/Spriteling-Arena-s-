@@ -241,6 +241,27 @@ export default function App() {
       renderer.syncNow();
     }
 
+    // Dev probe: ?end=defeat&endt=1.1&char=ignis&costume=fox_hoodie
+    //   &headwear=crown&accessory=glasses  (Game Over panel, frozen
+    //   end-stage frame at endt seconds; end=victory for the cheer)
+    if (params.get('end') === 'defeat' || params.get('end') === 'victory') {
+      const charId = params.get('char') || initialChar;
+      engine.startNewRun(charId);
+      const look = {
+        ...(savedLook[charId] ?? getDefaultCustomization(charId)),
+      } as ReturnType<typeof getDefaultCustomization>;
+      const costume = params.get('costume');
+      const headwear = params.get('headwear');
+      const accessory = params.get('accessory');
+      if (costume) look.costume = costume as typeof look.costume;
+      if (headwear) look.headwear = headwear as typeof look.headwear;
+      if (accessory) look.accessory = accessory as typeof look.accessory;
+      setCustomizationsByChar((prev) => ({ ...prev, [charId]: look }));
+      renderer.setCustomization(charId, look);
+      engine.probeEndPhase(params.get('end') === 'victory');
+      renderer.syncNow();
+    }
+
     // Dev probe: ?autostart=1&enemies=1&estate=windup&eprog=0.7&gray=1
     //   (five-enemy lineup frozen in one state, optional grayscale)
     if (params.get('enemies') === '1') {
@@ -868,6 +889,7 @@ export default function App() {
       {!inventoryOpen && (
         <StatusModals
           hud={hud}
+          customization={activeCustomization}
           onResume={handleTogglePause}
           onRestart={handleStartBattle}
           onMainMenu={handleReturnToMenu}
