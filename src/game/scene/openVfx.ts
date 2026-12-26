@@ -1,4 +1,7 @@
-import * as THREE from 'three';
+// v33: type-only three import. The THREE namespace is passed in by the
+// renderer so this lazy chunk stays self-contained (no import back into
+// the main bundle, which the artifact shell loads as a classic script).
+import type * as THREE from 'three';
 import { mountThree, type ThreeHost } from '../../vfx/hosts/three.ts';
 import { storybook } from '../../vfx/themes/storybook.ts';
 import { EFFECTS } from '../../vfx/effects/index.ts';
@@ -56,6 +59,7 @@ export class OpenVfxLayer {
   private readonly basicHandles: Array<{ alive: boolean; kill(): void }> = [];
 
   constructor(
+    three: typeof THREE,
     scene: THREE.Scene,
     camera: THREE.OrthographicCamera,
     renderer: THREE.WebGLRenderer,
@@ -64,7 +68,7 @@ export class OpenVfxLayer {
   ) {
     this.settings = settings;
     try {
-      this.host = mountThree(THREE, {
+      this.host = mountThree(three, {
         scene,
         camera,
         webgl: renderer,
@@ -203,17 +207,19 @@ export class OpenVfxLayer {
       direction: [dirX, 0, dirZ],
       target: [x + dirX * dist, 1.02, z + dirZ * dist],
       variant: 'soap',
-      colors: ['#2fc4ff', '#7a5cff', '#ff7ad9'],
+      // v33: deep saturated azure/violet/pink — the pastel set sank into
+      // the cream clay-cookie floor at phone widths.
+      colors: ['#0087d9', '#4b21c9', '#e83e9e'],
       speed: 1.55,
       scale: crit ? 1.3 : 1.12,
       params: {
         size: crit ? 0.84 : 0.72,
         speed: 7,
         wobble: 1.4,
-        trail: Math.round(5 * scale),
-        droplets: Math.round(14 * scale),
-        mist: Math.round(4 * scale),
-        popSpread: 1,
+        trail: Math.round(6 * scale),
+        droplets: Math.round(18 * scale),
+        mist: Math.round(6 * scale),
+        popSpread: 1.25,
       },
     }, true);
   }
@@ -299,6 +305,22 @@ export class OpenVfxLayer {
 
   public setPaused(paused: boolean): void {
     if (this.host) this.host.paused = paused;
+  }
+
+  /**
+   * Drop only basic-attack plays (wave change, victory/defeat): stale
+   * projectile flights end, while an ultimate's ground layer (fissure /
+   * frost) is left to finish on its own clock instead of being cut.
+   */
+  public clearBasics(): void {
+    for (const handle of this.basicHandles) {
+      try {
+        if (handle.alive) handle.kill();
+      } catch {
+        // Best-effort; the host budget reaps dead plays anyway.
+      }
+    }
+    this.basicHandles.length = 0;
   }
 
   /** Drop every live play (character switch, restart, back to menu). */

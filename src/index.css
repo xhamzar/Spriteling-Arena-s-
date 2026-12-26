@@ -1727,8 +1727,8 @@ button.ui-card:active { transform: scale(0.98); }
 .settings-slider::-moz-range-track {
   height: 0.5rem;
   border-radius: 999px;
-  background: #06142a;
-  border: 1px solid var(--ui-line-soft);
+  background: #e8d3ac;
+  border: 1.5px solid var(--ui-line-soft);
 }
 .settings-slider::-moz-range-progress {
   height: 0.5rem;

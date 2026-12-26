@@ -6,12 +6,37 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    build: {
+      // v33: no module-preload helper. The artifact shell loads the main
+      // bundle as a classic script, where the helper's import.meta is a
+      // syntax error; the lazy OpenVFX chunk needs no CSS preload anyway.
+      modulePreload: false,
+    },
     plugins: [
       react(),
       tailwindcss(),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
+      {
+        // v33: the artifact shell loads the main bundle as a classic
+        // script, where import.meta is a parse-time syntax error. Vite's
+        // dynamic-import preload helper references it (with an empty deps
+        // list here, so it never runs); rewrite those references to a
+        // classic-safe equivalent in the entry chunk. The lazy OpenVFX
+        // chunk itself is a real module and is left untouched.
+        name: 'classic-safe-import-meta',
+        apply: 'build',
+        generateBundle(_options: unknown, bundle: Record<string, { type: string; isEntry?: boolean; code?: string }>): void {
+          for (const item of Object.values(bundle)) {
+            if (item.type === 'chunk' && item.isEntry && item.code) {
+              item.code = item.code
+                .replaceAll('import.meta.resolve', 'undefined')
+                .replaceAll('import.meta.url', 'document.baseURI');
+            }
+          }
+        },
+      },
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',

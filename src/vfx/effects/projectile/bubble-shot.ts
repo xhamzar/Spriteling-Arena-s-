@@ -67,10 +67,12 @@ function make(fx: Fx<Params>, calm: boolean): void {
     glow: flat ? 0 : 0.82,
     p: {
       radius: bubbleRadius,
-      rim: flat ? Math.min(0.22, 0.14 + smallBoost * 0.22) : Math.min(0.14, 0.092 + smallBoost * 0.12),
+      // v33: thicker rim so the bubble outline reads on the cream clay floor.
+      rim: flat ? Math.min(0.24, 0.16 + smallBoost * 0.22) : Math.min(0.2, 0.152 + smallBoost * 0.12),
       wobble,
       freq: calm ? 1 : Math.max(2, Math.round(flight * 3.5)),
-      tint: 0.34,
+      // v33: stronger interior film opacity (was 0.34, sank into cream).
+      tint: 0.62,
       solid: flat ? 1 : 0,
       seed: bubbleSeed,
     },
@@ -150,13 +152,15 @@ function make(fx: Fx<Params>, calm: boolean): void {
       name: 'popRing',
       dur: 0.24,
       size: popRadius,
-      color: 'accent',
-      color2: 'core',
-      alpha: fall(0.18, ease.out),
+      // v33: pop ring stays opaque longer and thicker on the cream floor,
+      // in deep primary/secondary (accent/core washed out to pale lavender).
+      color: 'primary',
+      color2: 'secondary',
+      alpha: fall(0.55, ease.out),
       glow: 0.95,
       p: {
         radius: ramp(0.45, 0.92, ease.outCubic),
-        width: ramp(0.16, 0.02, ease.out),
+        width: ramp(0.3, 0.04, ease.out),
         bloom: 0.9,
       },
     });
@@ -180,12 +184,12 @@ function make(fx: Fx<Params>, calm: boolean): void {
     speed: [dropSpeed * 0.65, dropSpeed],
     drag: 2.3,
     gravity: calm ? 5 : 9.2,
-    size: [0.072, 0.115],
+    size: [0.09, 0.14],
     aspect: pix ? [1.25, 1.85] : [1.8, 3.0],
     rot: 'velocity',
     sizeOver: dropShrink,
     alphaOver: pix ? undefined : fall(0.5),
-    color: ['core', 'accent'] as readonly Role[],
+    color: ['primary', 'accent'] as readonly Role[],
     glow: flat ? 0 : 0.95,
   });
 
@@ -200,10 +204,10 @@ function make(fx: Fx<Params>, calm: boolean): void {
     speed: [dropSpeed * 0.52, dropSpeed * 0.88],
     drag: 2.2,
     gravity: calm ? 5.5 : 10.0,
-    size: [0.078, 0.12],
+    size: [0.095, 0.145],
     sizeOver: dropShrink,
     alphaOver: pix ? undefined : fall(0.52),
-    color: ['core', 'primary', 'secondary'] as readonly Role[],
+    color: ['primary', 'secondary', 'accent'] as readonly Role[],
     glow: flat ? 0 : 0.82,
   });
 
@@ -227,9 +231,9 @@ function make(fx: Fx<Params>, calm: boolean): void {
       size: flat ? [0.16 * mistScale, 0.24 * mistScale] : [0.28 * mistScale, 0.44 * mistScale],
       sizeOver: flat ? keys([0, 0.65], [0.25, 1], [0.68, 0.65], [1, 0]) : ramp(0.55, 1.25, ease.outCubic),
       rot: [0, TAU],
-      alpha: flat ? 1 : 0.46,
+      alpha: flat ? 1 : 0.62,
       alphaOver: flat ? undefined : keys([0, 0.3], [0.2, 1], [1, 0]),
-      color: ['core', 'primary', 'secondary'] as readonly Role[],
+      color: ['primary', 'secondary', 'accent'] as readonly Role[],
       glow: flat ? 0 : 0.42,
     });
   }

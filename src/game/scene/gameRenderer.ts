@@ -35,7 +35,9 @@ import {
 } from './plushMotion';
 import { createPlushTextures, type PlushTextureSet } from './plushTextures';
 import { BasicAttackFx } from './basicAttackVfx';
-import { OpenVfxLayer, type OpenVfxKind } from './openVfx';
+// v33: type-only import — the OpenVFX layer (~477KB) is lazy-loaded as its
+// own chunk when battle starts, so the menu does not pay for it up front.
+import type { OpenVfxLayer, OpenVfxKind } from './openVfx';
 import { ParticlePool, ProjectilePool } from './pools';
 import { SkillVfxManager } from './skillVfx';
 import { createArenaTextures, type ArenaTextureSet } from './textures';
@@ -85,8 +87,15 @@ export class GameRenderer {
   private particlePool!: ParticlePool;
   private skillVfx!: SkillVfxManager;
   private basicAttackFx!: BasicAttackFx;
-  /** v31 OpenVFX layer (4 approved effects); null if mounting failed. */
+  /** v31 OpenVFX layer (4 approved effects); null until lazy-loaded. */
   private openVfx: OpenVfxLayer | null = null;
+  /** v33 lazy-load state: idle -> loading -> on | off (fallback rigs). */
+  private openVfxState: 'idle' | 'loading' | 'on' | 'off' = 'idle';
+  private openVfxLoad: Promise<void> | null = null;
+  /** v33 explicit cleanup tracking (wave change / victory / defeat). */
+  private prevPhaseForVfx: GamePhase | null = null;
+  private prevWaveForVfx = -1;
+  private pendingVfxClearAt = 0;
   private unitRigs = new Map<string, ModularPlushRig>();
   private keyLight!: THREE.DirectionalLight;
   private impactLight!: THREE.PointLight;
@@ -284,18 +293,10 @@ export class GameRenderer {
       this.basicAttackFx = new BasicAttackFx();
       scene.add(this.basicAttackFx.container);
 
-      // v31: OpenVFX approved-effects layer on this same scene/camera.
-      // Fire/Water projectile bodies are drawn by OpenVFX instead of the
-      // pooled rigs; if the layer failed to mount, rigs stay as before.
-      const openVfx = new OpenVfxLayer(
-        scene, this.camera, renderer, this.settings, this.isSoftwareGl,
-      );
-      if (!openVfx.failed) {
-        this.openVfx = openVfx;
-        this.projectilePool.suppressedStyles.add('Fire');
-        this.projectilePool.suppressedStyles.add('Water');
-      }
-      renderer.domElement.dataset.openVfx = this.openVfx ? 'on' : 'off';
+      // v33: OpenVFX is NOT mounted here. Its chunk lazy-loads when battle
+      // starts (ensureOpenVfx); until then — and forever if the chunk or
+      // mount fails — the original pooled Fire/Water rigs draw as before.
+      renderer.domElement.dataset.openVfx = 'off';
       renderer.domElement.dataset.openVfxPlays = '0';
 
       this.unsubscribeEngine = this.engine.onEvent(this.handleCombatEvent);
@@ -943,22 +944,72 @@ export class GameRenderer {
     return best;
   }
 
+  /**
+   * v33: lazy-load the OpenVFX chunk (local file only, never openvfx.ai)
+   * and mount the layer on this scene/camera. Fire/Water pooled rigs are
+   * suppressed only after a successful mount, so a slow or failed chunk
+   * simply leaves the original rigs drawing — no invisible projectiles.
+   */
+  private ensureOpenVfx(): Promise<void> {
+    if (this.openVfxState === 'on' || this.openVfxState === 'off') {
+      return Promise.resolve();
+    }
+    if (this.openVfxLoad) return this.openVfxLoad;
+    if (!this.renderer) return Promise.resolve();
+    this.openVfxState = 'loading';
+    this.syncOpenVfxDataset();
+    this.openVfxLoad = import('./openVfx')
+      .then(({ OpenVfxLayer }) => {
+        if (this.disposed || !this.renderer) return;
+        const layer = new OpenVfxLayer(
+          THREE, this.scene, this.camera, this.renderer, this.settings, this.isSoftwareGl,
+        );
+        if (layer.failed) {
+          layer.dispose();
+          this.openVfxState = 'off';
+          return;
+        }
+        this.openVfx = layer;
+        this.openVfxState = 'on';
+        this.projectilePool.suppressedStyles.add('Fire');
+        this.projectilePool.suppressedStyles.add('Water');
+        layer.applySettings(this.settings);
+      })
+      .catch((err: unknown) => {
+        // Chunk failed (offline cache miss, stale deploy): keep rigs.
+        this.openVfxState = 'off';
+        console.warn('[Spriteling Arena] OpenVFX chunk failed, keeping original VFX:', err);
+      })
+      .finally(() => {
+        this.openVfxLoad = null;
+        this.syncOpenVfxDataset();
+      });
+    return this.openVfxLoad;
+  }
+
   private syncOpenVfxDataset(): void {
     const canvas = this.renderer?.domElement;
     if (!canvas) return;
-    canvas.dataset.openVfx = this.openVfx && !this.openVfx.failed ? 'on' : 'off';
+    canvas.dataset.openVfx = this.openVfx && !this.openVfx.failed
+      ? 'on'
+      : this.openVfxState === 'loading' ? 'loading' : 'off';
     canvas.dataset.openVfxPlays = String(this.openVfx?.playCount ?? 0);
   }
 
   /** Dev probe: play one OpenVFX effect in front of the player, frozen. */
   public probeOpenVfx(kind: OpenVfxKind, seconds: number): void {
-    const player = this.engine.getPrimaryPlayer();
-    const x = player ? player.x : 0;
-    const z = player ? player.z : 0;
-    this.openVfx?.probePlay(kind, x, z);
-    this.syncOpenVfxDataset();
-    this.advanceVfxForProbe(seconds, true);
-    this.syncNow();
+    const run = (): void => {
+      const player = this.engine.getPrimaryPlayer();
+      const x = player ? player.x : 0;
+      const z = player ? player.z : 0;
+      this.openVfx?.probePlay(kind, x, z);
+      this.syncOpenVfxDataset();
+      this.advanceVfxForProbe(seconds, true);
+      this.syncNow();
+    };
+    // v33: layer is lazy now; wait for its chunk before playing the probe.
+    if (this.openVfx) run();
+    else void this.ensureOpenVfx().then(run);
   }
 
   private triggerImpactLight(x: number, z: number, colorHex: number, intensity: number): void {
@@ -1521,6 +1572,32 @@ export class GameRenderer {
           && (phase === GamePhase.MAIN_MENU || phase === GamePhase.CHARACTER_SELECT)) {
           // Restart / back to menu: no leftover plays.
           this.openVfx?.clear();
+          this.pendingVfxClearAt = 0;
+        }
+        // v33: battle start pulls in the OpenVFX chunk (once); the pooled
+        // rigs cover the first shots until it lands.
+        if ((phase === GamePhase.BATTLE || phase === GamePhase.BOSS_BATTLE)
+          && this.openVfxState === 'idle') {
+          void this.ensureOpenVfx();
+        }
+        // v33 explicit cleanup: wave change drops stale basic-attack
+        // plays; victory/defeat drops basics now and everything else
+        // after a short grace so a finishing pop/frost is not cut dead.
+        const waveNow = this.engine.getCurrentWaveNumber();
+        if (this.prevWaveForVfx >= 0 && waveNow !== this.prevWaveForVfx
+          && (phase === GamePhase.BATTLE || phase === GamePhase.BOSS_BATTLE)) {
+          this.openVfx?.clearBasics();
+        }
+        this.prevWaveForVfx = waveNow;
+        if (phase !== this.prevPhaseForVfx
+          && (phase === GamePhase.VICTORY || phase === GamePhase.DEFEAT)) {
+          this.openVfx?.clearBasics();
+          this.pendingVfxClearAt = now + 1200;
+        }
+        this.prevPhaseForVfx = phase;
+        if (this.pendingVfxClearAt > 0 && now >= this.pendingVfxClearAt) {
+          this.pendingVfxClearAt = 0;
+          this.openVfx?.clear();
         }
         if (this.openVfx?.failed && this.projectilePool.suppressedStyles.size > 0) {
           // Layer died mid-run: bring the original rigs back.
@@ -1576,6 +1653,7 @@ export class GameRenderer {
     });
     this.unitRigs.clear();
 
+    this.pendingVfxClearAt = 0;
     this.openVfx?.dispose();
     this.openVfx = null;
     this.projectilePool?.dispose();
