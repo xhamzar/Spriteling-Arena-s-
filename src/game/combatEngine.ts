@@ -2233,6 +2233,7 @@ export class CombatEngine {
         this.stats.bossesDefeated,
         this.stats.elapsedSeconds,
         this.runId ?? undefined,
+        this.stats.goldEarned,
       );
       this.stats.bestWave = this.records.highestWave;
     }
@@ -2252,6 +2253,7 @@ export class CombatEngine {
         this.stats.bossesDefeated,
         this.stats.elapsedSeconds,
         this.runId ?? undefined,
+        this.stats.goldEarned,
       );
     }
     this.emit({

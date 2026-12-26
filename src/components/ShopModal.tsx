@@ -58,10 +58,10 @@ export function ShopModal({ hud, onBuyOffer, onReroll, onOpenInventory, onNextWa
                           <span className="mt-1 w-2 h-2 rounded-full shrink-0" title={`${item.rarity} · ${item.element}`}
                             style={{ backgroundColor: ELEMENT_COLORS[item.element] }} />
                         </div>
-                        <p className="ui-num mt-1 text-[11px] leading-snug text-[#6ee7b7]">{stats.join(' · ')}</p>
+                        <p className="ui-num mt-1 text-[11px] leading-snug text-[#2e7d46]">{stats.join(' · ')}</p>
                       </div>
                     </div>
-                    <p className="mt-2 text-[11px] leading-snug text-[#b9cbe6]" title={item.passiveDescription}>
+                    <p className="mt-2 text-[11px] leading-snug text-[#8a6742]" title={item.passiveDescription}>
                       {item.passiveName}
                     </p>
                     <button type="button" disabled={!affordable} onClick={() => onBuyOffer(offer.id)}
@@ -86,10 +86,10 @@ export function ShopModal({ hud, onBuyOffer, onReroll, onOpenInventory, onNextWa
                         fallback={<SpecialItemSvg kind={sp.kind} className="w-12 h-12 shrink-0" />} />
                       <div className="min-w-0 flex-1">
                         <span className="ui-title block text-sm leading-tight">{sp.name}</span>
-                        <span className="ui-num mt-1 block text-[11px] leading-snug text-[#6ee7b7]">{sp.effectLabel}</span>
+                        <span className="ui-num mt-1 block text-[11px] leading-snug text-[#2e7d46]">{sp.effectLabel}</span>
                       </div>
                     </div>
-                    <p className="mt-2 text-[11px] leading-snug text-[#b9cbe6]">{sp.description}</p>
+                    <p className="mt-2 text-[11px] leading-snug text-[#8a6742]">{sp.description}</p>
                     <button type="button" disabled={!affordable} onClick={() => onBuyOffer(offer.id)}
                       aria-label={offer.purchased ? `${sp.name} bought` : `Buy ${sp.name} for ${offer.cost} gold`}
                       title={offer.purchased ? 'Bought' : `Buy · ${offer.cost} gold`}

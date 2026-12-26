@@ -62,8 +62,8 @@ export function buildFantasyArena(
     new THREE.MeshStandardMaterial({ color: 0xffffff, map: textures.grassAlbedo, roughness: 0.9 }),
   );
   const grassEdgeMat = std(0x6fae62, 0.9, { flatShading: true });
-  const navyMat = std(0x1b3a66, 0.72); // v26 navy border
-  const navyDarkMat = std(0x12294d, 0.78);
+  const navyMat = std(0xb5763a, 0.72); // v30 cookie-crust border
+  const navyDarkMat = std(0x8a5527, 0.78);
   const goldTrimMat = std(0xe8c96a, 0.36, { metalness: 0.55 });
   const laneMat = std(0xe9dcb4, 0.88, {
     emissive: 0xd9a83c,
@@ -410,7 +410,7 @@ export function buildFantasyArena(
     dummy.scale.setScalar(1);
     dummy.updateMatrix();
     stepInst.setMatrixAt(i, dummy.matrix);
-    colorTmp.setHex([0xe8e1d5, 0xd8d4c9, 0xcad6c3, 0xe2dcd2][i % 4]);
+    colorTmp.setHex([0xf7e3c2, 0xf3d9b8, 0xcfe0ee, 0xf9ecd4][i % 4]);
     stepInst.setColorAt(i, colorTmp);
   }
   stepInst.instanceMatrix.needsUpdate = true;

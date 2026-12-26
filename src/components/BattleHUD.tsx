@@ -127,7 +127,7 @@ export function BattleHUD({
         <div aria-live="assertive"
           className="pointer-events-none fixed inset-x-0 top-[26%] z-20 flex justify-center px-4">
           <div className="ui-panel px-5 py-2.5 text-center">
-            <p className="ui-num text-[11px] uppercase tracking-[0.2em] text-[#fbbf24]">
+            <p className="ui-num text-[11px] uppercase tracking-[0.2em] text-[#b5763a]">
               Wave {hud.waveNumber}
             </p>
             <h2 className="ui-title text-2xl">{hud.boss.name}</h2>
@@ -209,7 +209,7 @@ export function BattleHUD({
             <div className="ui-bar hud-wave" title={hud.isBossWave ? 'Boss wave' : 'Wave'}>
               <UiIcon name={hud.isBossWave ? 'crown' : 'wave'} className="w-5 h-5 shrink-0" />
               <span data-testid="wave-text" className="ui-num text-lg leading-none">{hud.waveNumber}</span>
-              <span className="ui-num text-xs text-[#b9cbe6]">
+              <span className="ui-num text-xs text-[#8a6742]">
                 / {hud.endlessMode ? hud.nextBossWave : hud.totalWaves}
               </span>
             </div>
@@ -245,7 +245,7 @@ export function BattleHUD({
               </button>
               <button type="button" tabIndex={-1}
                 aria-label={`Game speed ${hud.speedMultiplier}x, tap to change`} title="Speed"
-                onClick={blur(onCycleSpeed)} className="ui-btn ui-num text-[#fbbf24]">
+                onClick={blur(onCycleSpeed)} className="ui-btn ui-num text-[#b5763a]">
                 {hud.speedMultiplier}×
               </button>
               <button type="button" tabIndex={-1}
@@ -276,7 +276,7 @@ export function BattleHUD({
           <div data-testid="boss-hp-bar" className="ui-bar hud-boss">
             <div className="flex items-center justify-between gap-2">
               <span className="ui-title text-sm truncate inline-flex items-center gap-1.5">
-                <UiIcon name="crown" className="w-4 h-4 text-[#fbbf24] shrink-0" />
+                <UiIcon name="crown" className="w-4 h-4 text-[#b5763a] shrink-0" />
                 {hud.boss.name}
               </span>
               <span className="ui-num text-xs shrink-0">{hud.boss.hp}/{hud.boss.maxHp}</span>
@@ -316,7 +316,7 @@ export function BattleHUD({
               style={{
                 background: `conic-gradient(${hud.skillColorHex} ${skillChargePct}%, rgba(10,25,55,.72) ${skillChargePct}%)`,
               }} />
-            <span aria-hidden="true" className="absolute inset-[5px] rounded-full bg-[#0d2142]/94 border border-white/25 overflow-hidden">
+            <span aria-hidden="true" className="absolute inset-[5px] rounded-full bg-[#fff3d6]/95 border border-[#d99a4e]/60 overflow-hidden">
               {signatureSkillId && (
                 <GameIcon id={signatureSkillId}
                   className={`absolute inset-0 w-full h-full rounded-full ${hud.skillReady ? '' : 'opacity-55 saturate-50'}`}

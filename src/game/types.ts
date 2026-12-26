@@ -455,6 +455,8 @@ export interface PersistentRecords {
   totalBossesDefeated: number;
   bestSurvivalSeconds: number;
   totalRuns: number;
+  /** Lifetime coins earned across finished runs (v30; absent in older saves). */
+  totalGoldEarned?: number;
   /** Id of the last run already merged in, so one run is never counted twice. */
   lastRecordedRunId?: string;
 }

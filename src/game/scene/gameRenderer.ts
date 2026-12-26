@@ -89,7 +89,7 @@ export class GameRenderer {
   private impactLight!: THREE.PointLight;
   private impactLightIntensity = 0;
   private skyMoodTimer = 0;
-  private readonly baseSkyColor = new THREE.Color(0xa6cbf2);
+  private readonly baseSkyColor = new THREE.Color(0x8fd0f5);
   private readonly dimSkyColor = new THREE.Color(0x526498);
 
   // Interactive plush studio state (drag-to-rotate, zoom, animation preview)
@@ -212,7 +212,7 @@ export class GameRenderer {
 
       // Soft airy pastel fantasy sky atmosphere
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0xa6cbf2);
+      scene.background = new THREE.Color(0x8fd0f5);
       scene.fog = new THREE.Fog(0xdbeaf9, 32, 82);
       this.scene = scene;
 

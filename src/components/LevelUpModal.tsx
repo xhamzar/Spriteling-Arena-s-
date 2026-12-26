@@ -36,7 +36,7 @@ export function LevelUpModal({
           <h2 className="ui-dialog-title">Level Up</h2>
           <span className="ui-dialog-head-actions">
             <span className="ui-chip" title="Level">
-              <UiIcon name="star" className="w-4 h-4 text-[#fbbf24]" />Lv.{level}
+              <UiIcon name="star" className="w-4 h-4 text-[#b5763a]" />Lv.{level}
             </span>
             {pendingCount > 1 && <span className="ui-chip" title="Picks left">×{pendingCount}</span>}
           </span>
@@ -69,7 +69,7 @@ export function LevelUpModal({
                       </span>
                     )} />
                   <span className="level-card-name mt-2">{u.name}</span>
-                  <span className="ui-num block text-sm text-[#6ee7b7]">{u.effectLabel}</span>
+                  <span className="ui-num block text-sm text-[#2e7d46]">{u.effectLabel}</span>
                   <span className="level-card-desc mt-1">{u.description}</span>
                   <span className="mt-auto block pt-3">
                     <span className="ui-track block" role="img"
@@ -77,7 +77,7 @@ export function LevelUpModal({
                       <span className="ui-fill block"
                         style={{ width: `${stackPct}%`, background: 'linear-gradient(90deg,#67e8f9,#38bdf8)' }} />
                     </span>
-                    <span className="ui-num mt-1 block text-[11px] text-[#b9cbe6]" title="Stacks">
+                    <span className="ui-num mt-1 block text-[11px] text-[#8a6742]" title="Stacks">
                       {currentStacks}/{u.maxStacks}
                     </span>
                   </span>

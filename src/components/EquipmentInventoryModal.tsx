@@ -72,8 +72,8 @@ export function EquipmentInventoryModal({
 
         <div className="ui-dialog-scroll space-y-2">
           <div className="grid grid-cols-3 gap-2" aria-label="Player stats">
-            <span className="ui-chip justify-between" title="Attack"><UiIcon name="sword" className="w-4 h-4 text-[#fbbf24]" />{hud.playerAttackDamage}</span>
-            <span className="ui-chip justify-between" title="Defense"><UiIcon name="shield" className="w-4 h-4 text-[#38bdf8]" />{hud.playerDefense}</span>
+            <span className="ui-chip justify-between" title="Attack"><UiIcon name="sword" className="w-4 h-4 text-[#b5763a]" />{hud.playerAttackDamage}</span>
+            <span className="ui-chip justify-between" title="Defense"><UiIcon name="shield" className="w-4 h-4 text-[#1d7fa8]" />{hud.playerDefense}</span>
             <span className="ui-chip justify-between" title="Max HP"><UiIcon name="heart" className="w-4 h-4 text-[#fb4d6d]" />{hud.playerMaxHp}</span>
           </div>
           {/* Equipped slots */}
@@ -94,7 +94,7 @@ export function EquipmentInventoryModal({
                       <GameIcon id={eq.templateId} className="w-10 h-10 sm:w-11 sm:h-11 rounded-[22%]"
                         style={{ boxShadow: `0 0 0 2px ${RARITY_COLORS[eq.rarity]}` }}
                         fallback={<ItemPreviewSvg slot={slot} element={eq.element} className="w-10 h-10" />} />
-                      <span className="ui-num text-[10px] text-[#fbbf24]">Lv.{eq.level}</span>
+                      <span className="ui-num text-[10px] text-[#b5763a]">Lv.{eq.level}</span>
                     </>
                   ) : (
                     <span className="opacity-45 py-1"><UiIcon name={SLOT_ICONS[slot]} className="w-7 h-7" /></span>
@@ -118,15 +118,15 @@ export function EquipmentInventoryModal({
                     <span className="w-2 h-2 rounded-full shrink-0"
                       title={`${selectedItem.rarity} · ${selectedItem.element}`}
                       style={{ backgroundColor: ELEMENT_COLORS[selectedItem.element] }} />
-                    <span className="ui-num text-xs text-[#fbbf24]">Lv.{selectedItem.level}</span>
+                    <span className="ui-num text-xs text-[#b5763a]">Lv.{selectedItem.level}</span>
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {formatModifierList(getScaledEquipmentStats(selectedItem)).map((line) => (
-                      <span key={line} className="ui-chip !text-[11px] !py-0 text-[#6ee7b7]">{line}</span>
+                      <span key={line} className="ui-chip !text-[11px] !py-0 text-[#2e7d46]">{line}</span>
                     ))}
-                    {compText && <span className="ui-chip !text-[11px] !py-0 text-[#7dd3fc]" title="Compared to equipped">{compText}</span>}
+                    {compText && <span className="ui-chip !text-[11px] !py-0 text-[#1d7fa8]" title="Compared to equipped">{compText}</span>}
                   </div>
-                  <p className="mt-1 text-[10px] text-[#b9cbe6] truncate" title={selectedItem.passiveDescription}>
+                  <p className="mt-1 text-[10px] text-[#8a6742] truncate" title={selectedItem.passiveDescription}>
                     {selectedItem.passiveName}
                   </p>
                 </div>
@@ -192,8 +192,8 @@ export function EquipmentInventoryModal({
                   <span key={syn.id} title={`${syn.activeLabel} — ${syn.activeDescription}`}
                     className={`ui-chip ${active ? '' : 'opacity-60'}`} style={{ color: syn.colorHex }}>
                     <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: syn.colorHex }} />
-                    <span className="text-white">{syn.count}/{syn.nextRequired ?? syn.count}</span>
-                    {active && <UiIcon name="check" className="w-3.5 h-3.5 text-[#6ee7b7]" />}
+                    <span className="text-[#5b3a1e]">{syn.count}/{syn.nextRequired ?? syn.count}</span>
+                    {active && <UiIcon name="check" className="w-3.5 h-3.5 text-[#2e7d46]" />}
                   </span>
                 );
               })}

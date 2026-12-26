@@ -31,6 +31,7 @@ export function createDefaultRecords(): PersistentRecords {
     totalBossesDefeated: 0,
     bestSurvivalSeconds: 0,
     totalRuns: 0,
+    totalGoldEarned: 0,
   };
 }
 
@@ -113,6 +114,7 @@ export function loadPersistentRecords(storage?: KeyValueStorage | null): Persist
       ? Math.round(parsed.bestSurvivalSeconds)
       : 0,
     totalRuns: sanitizeCount(parsed.totalRuns),
+    totalGoldEarned: sanitizeCount(parsed.totalGoldEarned),
     ...(typeof parsed.lastRecordedRunId === 'string' && parsed.lastRecordedRunId
       ? { lastRecordedRunId: parsed.lastRecordedRunId }
       : {}),
@@ -151,6 +153,7 @@ export function mergeRunIntoRecords(
   bossesDefeated: number,
   survivalSeconds: number,
   runId?: string,
+  goldEarned = 0,
 ): PersistentRecords {
   if (runId && prev.lastRecordedRunId === runId) {
     return prev;
@@ -166,6 +169,7 @@ export function mergeRunIntoRecords(
       isFiniteNonNeg(survivalSeconds) ? Math.round(survivalSeconds) : 0,
     ),
     totalRuns: prev.totalRuns + 1,
+    totalGoldEarned: (prev.totalGoldEarned ?? 0) + sanitizeCount(goldEarned),
     ...(runId ? { lastRecordedRunId: runId } : {}),
   };
 }
