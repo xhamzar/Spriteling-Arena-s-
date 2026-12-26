@@ -10,12 +10,16 @@ export interface ArenaSceneObjects {
 }
 
 /**
- * v28 map tidy-up: the battle map is an elongated octagon with clear straight
- * edges instead of the old all-circular blob arena. Square checker tiles,
- * straight spawn lanes, an 8-point star emblem, square-beam fencing with
- * triangle flags, boxy corner props and stepped clouds. Visual only — the
- * logical playable radius / spawn / collision are untouched; the octagon's
- * inradius still covers the full playable circle.
+ * v32 map tidy-up (clay-cookie / storybook, matching the v30 UI): the battle
+ * map stays an elongated octagon with clear straight edges, but everything on
+ * it is calmer — extra-large low-contrast cream tiles, a clean centre with
+ * only a small cookie-stamp medallion, narrow cardinal spawn lanes (no
+ * diagonal guides, no chevrons), a crust-coloured fence with cream stitch
+ * dashes just inside it, quiet square spawn pads, flat-capped geometric
+ * gates and a sparse, symmetric ring of edge props that never reads as an
+ * enemy, projectile or pickup. Visual only — the logical playable radius /
+ * spawn / collision / camera are untouched; the octagon's inradius still
+ * covers the full playable circle.
  */
 const OCT_START = -Math.PI / 8; // flat faces toward cardinal directions
 const STRETCH_X = 1.13; // elongated silhouette, not a circle
@@ -32,8 +36,6 @@ export function buildFantasyArena(
   const clouds: Array<{ group: THREE.Group; baseX: number; speed: number; phase: number }> = [];
   const floatIslands: Array<{ group: THREE.Group; baseY: number; phase: number }> = [];
   const spawnPadMats: THREE.MeshStandardMaterial[] = [];
-  let crest: THREE.Mesh | null = null;
-  let crestBaseY = 0;
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geometries.push(g);
@@ -51,52 +53,50 @@ export function buildFantasyArena(
       color: 0xffffff,
       map: textures.floorAlbedo,
       bumpMap: textures.floorBump,
-      bumpScale: 0.04,
-      roughness: 0.9,
-      metalness: 0.02,
+      bumpScale: 0.015,
+      roughness: 0.92,
+      metalness: 0,
     }),
   );
-  const creamStoneMat = std(0xd8d0c2, 0.86);
-  const cliffStoneMat = std(0x9fb0bd, 0.92, { flatShading: true });
+  // Clay-cookie palette: warm cream, baked crust, cocoa, soft icing.
+  const creamStoneMat = std(0xe8d9bd, 0.88);
+  const cliffStoneMat = std(0xb39a7d, 0.92, { flatShading: true });
   const grassMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xffffff, map: textures.grassAlbedo, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, map: textures.grassAlbedo, roughness: 0.92 }),
   );
-  const grassEdgeMat = std(0x6fae62, 0.9, { flatShading: true });
-  const navyMat = std(0xb5763a, 0.72); // v30 cookie-crust border
-  const navyDarkMat = std(0x8a5527, 0.78);
-  const goldTrimMat = std(0xe8c96a, 0.36, { metalness: 0.55 });
-  const laneMat = std(0xe9dcb4, 0.88, {
-    emissive: 0xd9a83c,
-    emissiveIntensity: 0.07,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
-  const diagLaneMat = std(0xcfe0bd, 0.88, {
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
-  const emblemMat = std(0xeec95e, 0.42, {
-    metalness: 0.35,
-    emissive: 0xc98f1d,
-    emissiveIntensity: 0.28,
+  const grassEdgeMat = std(0x6da55e, 0.9, { flatShading: true });
+  const crustMat = std(0xb5763a, 0.78); // baked cookie crust: fence, gates, dais side
+  const crustLightMat = std(0xc98d4f, 0.8);
+  const cocoaMat = std(0x7c4c22, 0.82);
+  const icingMat = std(0xf7e3b0, 0.62); // matte icing trim, never metallic gold
+  const stitchMat = std(0xfff3d6, 0.85, {
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
-  const lanternGlowMat = std(0xffe49c, 0.25, { emissive: 0xffa838, emissiveIntensity: 0.95 });
-  const cloudMat = std(0xf9fbff, 0.95, { transparent: true, opacity: 0.92, flatShading: true });
+  const laneMat = std(0xe2d5ae, 0.9, {
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const stampMat = std(0xd9a95c, 0.72, {
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const padFillMat = std(0xbfe3c0, 0.9, {
+    transparent: true,
+    opacity: 0.5,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const lanternGlowMat = std(0xffedb8, 0.4, { emissive: 0xffb85c, emissiveIntensity: 0.5 });
+  const cloudMat = std(0xf9fbff, 0.95, { transparent: true, opacity: 0.88, flatShading: true });
   const trunkMat = std(0x9a7a56, 0.9, { flatShading: true });
   const crateMat = std(0xc9a06b, 0.88, { flatShading: true });
   const crateTrimMat = std(0x8a6a42, 0.9, { flatShading: true });
-  const rockMat = std(0xaeb9b4, 0.92, { flatShading: true });
-  const flagGoldMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xf2c94c, roughness: 0.8, side: THREE.DoubleSide }),
-  );
-  const flagNavyMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x2b5ea7, roughness: 0.8, side: THREE.DoubleSide }),
-  );
+  const rockMat = std(0xb8ab98, 0.92, { flatShading: true });
 
   const box = (
     w: number,
@@ -144,66 +144,63 @@ export function buildFantasyArena(
   };
 
   /* ---------- 1. Elongated octagon dais (top surface y = 0) ---------- */
+  // The dais side is the cookie crust: one firm baked edge that makes the
+  // playable boundary read instantly against the quiet floor and lawn.
   const daisIn = playableRadius + 0.6;
   const daisR = daisIn / IN;
   const dais = new THREE.Mesh(
     trackGeo(new THREE.CylinderGeometry(daisR, daisR * 1.045, 1.05, 8, 1, false, OCT_START)),
-    [creamStoneMat, floorMat, cliffStoneMat],
+    [crustMat, floorMat, cocoaMat],
   );
   dais.scale.x = STRETCH_X;
   dais.position.y = -0.525;
   dais.receiveShadow = true;
   root.add(dais);
 
-  // Navy plinth step under the dais — a second, wider octagon tier.
+  // Wider, darker plinth step under the dais — a second octagon tier.
   const plinthR = (daisIn + 0.85) / IN;
   const plinth = new THREE.Mesh(
     trackGeo(new THREE.CylinderGeometry(plinthR, plinthR * 1.03, 0.5, 8, 1, false, OCT_START)),
-    [navyDarkMat, navyMat, navyDarkMat],
+    [cocoaMat, crustLightMat, cocoaMat],
   );
   plinth.scale.x = STRETCH_X;
   plinth.position.y = -1.02;
   plinth.receiveShadow = true;
   root.add(plinth);
 
-  /* ---------- 2. Straight spawn lanes + diagonal guides ---------- */
-  const laneLen = daisIn - 1.7;
+  /* ---------- 2. Narrow cardinal spawn lanes ---------- */
+  // Only the four real entry directions get a lane, and each lane stops well
+  // short of the centre. No diagonal guides and no chevron arrows — those
+  // read as projectiles once the fight gets busy.
+  const laneStart = 2.35;
+  const laneLen = daisIn - 0.55 - laneStart;
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
     const dirX = Math.sin(a);
     const dirZ = Math.cos(a);
     const stretch = Math.abs(dirX) > 0.5 ? STRETCH_X : 1;
     const len = laneLen * stretch;
-    const lane = box(0.46, 0.025, len, laneMat, dirX * (1.7 + len / 2) * stretch, 0.013, dirZ * (1.7 + len / 2));
-    lane.castShadow = false;
-    lane.rotation.y = a;
-    root.add(lane);
-    // Chevron arrows pointing toward the centre along each lane.
-    for (let c = 0; c < 2; c++) {
-      const dist = 3.6 + c * 2.6;
-      const chev = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.2, 0.42, 4)), emblemMat);
-      chev.scale.set(1, 1, 0.16);
-      chev.rotation.set(-Math.PI / 2, 0, 0);
-      const holder = new THREE.Group();
-      chev.position.set(0, 0.03, dist * stretch);
-      holder.add(chev);
-      holder.rotation.y = a;
-      root.add(holder);
-    }
-  }
-  for (let i = 0; i < 4; i++) {
-    const a = Math.PI / 4 + (i / 4) * Math.PI * 2;
-    const len = (daisIn - 2.2) * 1.05;
-    const lane = box(0.4, 0.02, len, diagLaneMat, Math.sin(a) * (2.0 + len / 2) * 1.05, 0.01, Math.cos(a) * (2.0 + len / 2));
+    const mid = (laneStart + laneLen / 2) * stretch;
+    const lane = box(0.36, 0.02, len, laneMat, dirX * mid, 0.011, dirZ * (laneStart + laneLen / 2));
     lane.castShadow = false;
     lane.rotation.y = a;
     root.add(lane);
   }
 
-  /* ---------- 3. Centre emblem: 8-point star in an octagon ring ---------- */
+  /* ---------- 3. Centre: one small cookie-stamp medallion ---------- */
+  // A flat icing octagon with a crust rim and a tiny matte star stamp. It
+  // marks the middle without competing with the player standing on it.
+  const medallion = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(1.28, 1.28, 0.03, 8, 1, false, OCT_START)),
+    [crustMat, icingMat, crustMat],
+  );
+  medallion.position.y = 0.015;
+  medallion.receiveShadow = true;
+  root.add(medallion);
+
   const starShape = new THREE.Shape();
   for (let i = 0; i < 16; i++) {
-    const r = i % 2 === 0 ? 1.72 : 0.86;
+    const r = i % 2 === 0 ? 0.62 : 0.34;
     const t = (i / 16) * Math.PI * 2 + Math.PI / 16;
     const x = Math.cos(t) * r;
     const y = Math.sin(t) * r;
@@ -211,84 +208,99 @@ export function buildFantasyArena(
     else starShape.lineTo(x, y);
   }
   starShape.closePath();
-  const star = new THREE.Mesh(trackGeo(new THREE.ShapeGeometry(starShape)), emblemMat);
+  const star = new THREE.Mesh(trackGeo(new THREE.ShapeGeometry(starShape)), stampMat);
   star.rotation.x = -Math.PI / 2;
-  star.position.y = 0.028;
+  star.position.y = 0.034;
   root.add(star);
 
-  const emblemRing = new THREE.Mesh(
-    trackGeo(new THREE.RingGeometry(1.98, 2.16, 8, 1, Math.PI / 8)),
-    navyMat,
-  );
-  emblemRing.rotation.x = -Math.PI / 2;
-  emblemRing.position.y = 0.024;
-  root.add(emblemRing);
-
-  const emblemCore = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 8, 1, false, OCT_START)),
-    navyMat,
-  );
-  emblemCore.position.y = 0.03;
-  root.add(emblemCore);
-
-  /* ---------- 4. Square-beam fence on all 8 sides + corner posts/flags ---------- */
+  /* ---------- 4. Crust fence on all 8 sides + stitch dashes ---------- */
   const fenceVerts = octVertices((playableRadius + 0.42) / IN);
-  const flagShape = new THREE.Shape();
-  flagShape.moveTo(0, 0);
-  flagShape.lineTo(0.78, -0.2);
-  flagShape.lineTo(0, -0.42);
-  flagShape.closePath();
-  const flagGeo = trackGeo(new THREE.ShapeGeometry(flagShape));
 
   fenceVerts.forEach((v, i) => {
     const next = fenceVerts[(i + 1) % 8];
     const midZ = (v.z + next.z) / 2;
     const isFront = midZ > playableRadius * 0.55;
-    // Low straight beam; front side lowest so edge enemies stay visible.
-    root.add(beamBetween(v, next, isFront ? 0.2 : 0.3, 0.24, navyMat, 0));
-    root.add(beamBetween(v, next, 0.07, 0.3, goldTrimMat, isFront ? 0.2 : 0.3));
+    // Low straight crust beam with a thin icing line on top; the front side
+    // stays lowest so edge enemies are never hidden behind it.
+    root.add(beamBetween(v, next, isFront ? 0.18 : 0.28, 0.26, crustMat, 0));
+    root.add(beamBetween(v, next, 0.05, 0.32, icingMat, isFront ? 0.18 : 0.28));
   });
 
-  fenceVerts.forEach((v, i) => {
+  fenceVerts.forEach((v) => {
     const isFront = v.z > playableRadius * 0.4;
-    const postH = isFront ? 0.62 : 1.05;
-    root.add(box(0.34, postH, 0.34, navyMat, v.x, postH / 2, v.z, Math.PI / 4));
-    const cap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.34, 0.34, 4)), goldTrimMat);
-    cap.position.set(v.x, postH + 0.17, v.z);
-    cap.rotation.y = Math.PI / 4;
-    cap.castShadow = true;
-    root.add(cap);
-    if (!isFront) {
-      // Triangle pennant on back/side posts, pointing outward.
-      const flag = new THREE.Mesh(flagGeo, i % 2 === 0 ? flagGoldMat : flagNavyMat);
-      flag.position.set(v.x, postH + 0.28, v.z);
-      flag.rotation.y = -Math.atan2(v.z, v.x);
-      root.add(flag);
+    const postH = isFront ? 0.55 : 0.95;
+    // Square posts with flat icing caps — no cones, no pennant flags.
+    root.add(box(0.36, postH, 0.36, crustMat, v.x, postH / 2, v.z));
+    root.add(box(0.5, 0.1, 0.5, icingMat, v.x, postH + 0.05, v.z));
+  });
+
+  // Cream stitch dashes just inside the fence, like the stitched seam on the
+  // v30 cookie buttons. One instanced mesh; dashes pause where a spawn lane
+  // crosses so entries stay unambiguous.
+  const stitchVerts = octVertices((playableRadius - 0.28) / IN);
+  const stitchSpots: Array<{ x: number; z: number; rotY: number }> = [];
+  stitchVerts.forEach((v, i) => {
+    const next = stitchVerts[(i + 1) % 8];
+    const dx = next.x - v.x;
+    const dz = next.z - v.z;
+    const edgeLen = Math.hypot(dx, dz);
+    const count = Math.max(3, Math.round(edgeLen / 1.05));
+    const midX = (v.x + next.x) / 2;
+    const midZ = (v.z + next.z) / 2;
+    const isCardinal = Math.abs(midX) < 0.01 || Math.abs(midZ) < 0.01;
+    for (let sIdx = 0; sIdx < count; sIdx++) {
+      const f = (sIdx + 0.5) / count;
+      const x = v.x + dx * f;
+      const z = v.z + dz * f;
+      if (isCardinal && Math.hypot(x - midX, z - midZ) < 0.62) continue;
+      stitchSpots.push({ x, z, rotY: -Math.atan2(dz, dx) });
     }
   });
+  const stitchInst = new THREE.InstancedMesh(
+    trackGeo(new THREE.BoxGeometry(0.38, 0.03, 0.1)),
+    stitchMat,
+    stitchSpots.length,
+  );
+  stitchInst.receiveShadow = true;
+  {
+    const dummy = new THREE.Object3D();
+    stitchSpots.forEach((spot, i) => {
+      dummy.position.set(spot.x, 0.016, spot.z);
+      dummy.rotation.set(0, spot.rotY, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      stitchInst.setMatrixAt(i, dummy.matrix);
+    });
+  }
+  stitchInst.instanceMatrix.needsUpdate = true;
+  stitchInst.computeBoundingSphere();
+  root.add(stitchInst);
 
-  /* ---------- 5. Spawn pads: glowing square frames at 4 gates ---------- */
+  /* ---------- 5. Spawn pads: quiet square frames at the 4 gates ---------- */
+  // A thin crust frame over a soft mint fill: clearly an entry point, but
+  // matte enough that it never competes with enemies or pickups on top.
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
     const stretch = Math.abs(Math.sin(a)) > 0.5 ? STRETCH_X : 1;
     const dist = (playableRadius - 1.05) * stretch;
     const px = Math.sin(a) * dist;
     const pz = Math.cos(a) * (playableRadius - 1.05);
-    const padMat = std(0xffd76a, 0.4, {
-      emissive: 0xffb52e,
-      emissiveIntensity: 0.55,
-      transparent: true,
-      opacity: 0.9,
+    const padMat = std(0xc98d4f, 0.7, {
+      emissive: 0xb5763a,
+      emissiveIntensity: 0.12,
       polygonOffset: true,
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -3,
     });
     spawnPadMats.push(padMat);
-    const s = 0.85;
-    const t = 0.16;
+    const s = 0.72;
+    const t = 0.12;
     const pad = new THREE.Group();
+    const fill = box(s * 2 - t, 0.02, s * 2 - t, padFillMat, 0, 0.02, 0);
+    fill.castShadow = false;
+    pad.add(fill);
     const mk = (w: number, d: number, x: number, z: number) => {
-      const m = box(w, 0.035, d, padMat, x, 0.035, z);
+      const m = box(w, 0.03, d, padMat, x, 0.03, z);
       m.castShadow = false;
       pad.add(m);
     };
@@ -300,27 +312,20 @@ export function buildFantasyArena(
     root.add(pad);
   }
 
-  /* ---------- 6. Angular spawn gates (E/W + low front posts) ---------- */
+  /* ---------- 6. Flat-capped spawn gates (E/W + low front posts) ---------- */
   const makeGate = (angle: number, postH: number, withLintel: boolean) => {
     const g = new THREE.Group();
     const gap = 1.35;
     [-gap, gap].forEach((off) => {
       g.add(box(0.44, postH, 0.44, creamStoneMat, off, postH / 2, 0));
-      g.add(box(0.62, 0.22, 0.62, navyMat, off, postH + 0.11, 0));
-      const tip = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.36, 0.5, 4)), goldTrimMat);
-      tip.position.set(off, postH + 0.47, 0);
-      tip.rotation.y = Math.PI / 4;
-      tip.castShadow = true;
-      g.add(tip);
+      g.add(box(0.62, 0.18, 0.62, crustMat, off, postH + 0.09, 0));
+      g.add(box(0.5, 0.08, 0.5, icingMat, off, postH + 0.22, 0));
     });
     if (withLintel) {
-      g.add(box(gap * 2 + 0.7, 0.34, 0.5, navyMat, 0, postH + 0.05, 0));
-      const ped = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.62, 0.62, 4)), emblemMat);
-      ped.scale.set(1.6, 1, 0.55);
-      ped.position.set(0, postH + 0.55, 0);
-      ped.rotation.y = Math.PI / 4;
-      ped.castShadow = true;
-      g.add(ped);
+      g.add(box(gap * 2 + 0.7, 0.32, 0.5, crustMat, 0, postH + 0.02, 0));
+      g.add(box(gap * 2 + 0.7, 0.08, 0.56, icingMat, 0, postH + 0.22, 0));
+      // One small flat icing plaque on the lintel face, facing the arena.
+      g.add(box(0.42, 0.42, 0.06, icingMat, 0, postH + 0.02, -0.28));
     }
     const stretch = Math.abs(Math.sin(angle)) > 0.5 ? STRETCH_X : 1;
     g.position.set(
@@ -331,33 +336,27 @@ export function buildFantasyArena(
     g.rotation.y = angle;
     root.add(g);
   };
-  makeGate(Math.PI / 2, 1.9, true); // east
-  makeGate(-Math.PI / 2, 1.9, true); // west
-  makeGate(0, 0.85, false); // front: low posts only, never covers the fight
+  makeGate(Math.PI / 2, 1.75, true); // east
+  makeGate(-Math.PI / 2, 1.75, true); // west
+  makeGate(0, 0.8, false); // front: low posts only, never covers the fight
 
-  /* ---------- 7. Grand rectangular back gate (landmark) ---------- */
+  /* ---------- 7. Rectangular back gate (quiet landmark) ---------- */
+  // Lower and plainer than before: two cream pillars, one crust lintel with
+  // an icing line and a single flat stamp plaque. No banners and no floating
+  // crest — nothing up here should read as a pickup.
   const backGate = new THREE.Group();
-  [-3.1, 3.1].forEach((off) => {
-    backGate.add(box(0.95, 3.6, 0.95, creamStoneMat, off, 1.8, 0));
-    backGate.add(box(1.25, 0.34, 1.25, navyMat, off, 3.77, 0));
-    const tip = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.62, 0.95, 4)), goldTrimMat);
-    tip.position.set(off, 4.42, 0);
-    tip.rotation.y = Math.PI / 4;
-    tip.castShadow = true;
-    backGate.add(tip);
-    // Triangle banner hanging on each pillar face.
-    const banner = new THREE.Mesh(flagGeo, off < 0 ? flagNavyMat : flagGoldMat);
-    banner.scale.set(1.15, 2.6, 1);
-    banner.position.set(off - 0.45, 3.35, 0.5);
-    backGate.add(banner);
+  [-2.9, 2.9].forEach((off) => {
+    backGate.add(box(0.9, 3.1, 0.9, creamStoneMat, off, 1.55, 0));
+    backGate.add(box(1.18, 0.26, 1.18, crustMat, off, 3.23, 0));
+    backGate.add(box(0.98, 0.1, 0.98, icingMat, off, 3.41, 0));
+    // A short crust foot ties each pillar to the terrace.
+    backGate.add(box(1.14, 0.3, 1.14, crustLightMat, off, 0.15, 0));
   });
-  backGate.add(box(7.6, 0.62, 1.05, navyMat, 0, 3.95, 0));
-  backGate.add(box(7.6, 0.16, 1.15, goldTrimMat, 0, 4.34, 0));
-  crest = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.58, 0)), emblemMat);
-  crestBaseY = 5.05;
-  crest.position.set(0, crestBaseY, 0);
-  crest.castShadow = true;
-  backGate.add(crest);
+  backGate.add(box(6.9, 0.55, 1.0, crustMat, 0, 3.32, 0));
+  backGate.add(box(6.9, 0.12, 1.1, icingMat, 0, 3.66, 0));
+  const plaque = box(0.62, 0.62, 0.08, stampMat, 0, 3.32, 0.54);
+  plaque.rotation.z = Math.PI / 4;
+  backGate.add(plaque);
   backGate.position.set(0, -0.36, -(playableRadius + 2.1));
   root.add(backGate);
 
@@ -388,10 +387,10 @@ export function buildFantasyArena(
   cliff.position.y = -7.5;
   root.add(cliff);
 
-  // Square stepping blocks ringing the dais on the terrace.
-  const stepCount = 32;
+  // Two aligned stepping slabs per terrace edge, in two warm cream tones.
+  const stepCount = 16;
   const stepInst = new THREE.InstancedMesh(
-    trackGeo(new THREE.BoxGeometry(1.05, 0.22, 0.72)),
+    trackGeo(new THREE.BoxGeometry(1.3, 0.18, 0.72)),
     creamStoneMat,
     stepCount,
   );
@@ -401,16 +400,16 @@ export function buildFantasyArena(
   const colorTmp = new THREE.Color();
   const stepVerts = octVertices((daisIn + 1.55) / IN);
   for (let i = 0; i < stepCount; i++) {
-    const edge = Math.floor(i / 4);
-    const f = (i % 4) / 4 + 0.125;
+    const edge = Math.floor(i / 2);
+    const f = (i % 2) / 2 + 0.25;
     const a = stepVerts[edge];
     const b = stepVerts[(edge + 1) % 8];
-    dummy.position.set(a.x + (b.x - a.x) * f, -0.26, a.z + (b.z - a.z) * f);
+    dummy.position.set(a.x + (b.x - a.x) * f, -0.27, a.z + (b.z - a.z) * f);
     dummy.rotation.set(0, -Math.atan2(b.z - a.z, b.x - a.x), 0);
     dummy.scale.setScalar(1);
     dummy.updateMatrix();
     stepInst.setMatrixAt(i, dummy.matrix);
-    colorTmp.setHex([0xf7e3c2, 0xf3d9b8, 0xcfe0ee, 0xf9ecd4][i % 4]);
+    colorTmp.setHex(i % 2 === 0 ? 0xf3e2c0 : 0xe9d5ae);
     stepInst.setColorAt(i, colorTmp);
   }
   stepInst.instanceMatrix.needsUpdate = true;
@@ -419,95 +418,85 @@ export function buildFantasyArena(
   root.add(stepInst);
 
   /* ---------- 9. Square lantern pillars at the diagonal corners ---------- */
+  // Plain stacked slabs with a soft warm core — a lamp post silhouette, not
+  // a glowing orb that could be mistaken for a projectile.
   const lanternAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
   lanternAngles.forEach((angle, idx) => {
     const g = new THREE.Group();
     const isBack = Math.cos(angle) < 0;
-    const postH = isBack ? 1.85 : 1.05;
-    g.add(box(0.72, 0.3, 0.72, navyMat, 0, 0.15, 0, Math.PI / 4));
-    g.add(box(0.34, postH, 0.34, creamStoneMat, 0, 0.3 + postH / 2, 0));
-    const lampY = 0.3 + postH + 0.34;
-    g.add(box(0.66, 0.12, 0.66, navyMat, 0, lampY - 0.36, 0));
-    const glowCube = box(0.46, 0.52, 0.46, lanternGlowMat, 0, lampY, 0);
+    const postH = isBack ? 1.55 : 0.9;
+    g.add(box(0.7, 0.26, 0.7, crustMat, 0, 0.13, 0));
+    g.add(box(0.32, postH, 0.32, creamStoneMat, 0, 0.26 + postH / 2, 0));
+    const lampY = 0.26 + postH + 0.3;
+    g.add(box(0.62, 0.1, 0.62, crustMat, 0, lampY - 0.3, 0));
+    const glowCube = box(0.4, 0.46, 0.4, lanternGlowMat, 0, lampY, 0);
     glowCube.castShadow = false;
     glowCube.userData.phase = idx * 1.7;
     g.add(glowCube);
     brazierFlames.push(glowCube);
-    // Four thin corner struts frame the glowing cube.
-    [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]].forEach(([ox, oz]) => {
-      g.add(box(0.09, 0.66, 0.09, navyDarkMat, ox, lampY, oz));
-    });
-    const roof = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.62, 0.52, 4)), navyMat);
-    roof.position.y = lampY + 0.56;
-    roof.rotation.y = Math.PI / 4;
-    roof.castShadow = true;
-    g.add(roof);
+    g.add(box(0.68, 0.12, 0.68, crustMat, 0, lampY + 0.3, 0));
+    g.add(box(0.44, 0.1, 0.44, icingMat, 0, lampY + 0.41, 0));
     const dist = playableRadius + 2.35;
     g.position.set(Math.sin(angle) * dist * STRETCH_X, -0.34, Math.cos(angle) * dist);
     root.add(g);
   });
 
-  /* ---------- 10. Boxy corner props: cube trees, crates, angular rocks ---------- */
-  const canopyMats = [0x7cc47a, 0x8fd184, 0x6db583, 0x9ad98e].map((c) =>
+  /* ---------- 10. Sparse symmetric edge props ---------- */
+  // Everything sits outside the fence in mirrored pairs, in muted clay tones,
+  // so the rim reads as scenery — never as extra enemies or drops.
+  const canopyMats = [0x7fb877, 0x8fc484, 0x74ad7c].map((c) =>
     std(c, 0.88, { flatShading: true }),
   );
   const treeSpots: Array<{ x: number; z: number; s: number }> = [
-    { x: -12.4, z: -5.2, s: 1.05 },
-    { x: -10.6, z: -8.6, s: 1.25 },
-    { x: -6.8, z: -11.0, s: 0.95 },
-    { x: 7.0, z: -10.8, s: 1.15 },
-    { x: 11.0, z: -8.0, s: 1.2 },
-    { x: 12.8, z: -4.0, s: 0.95 },
-    { x: -13.0, z: 1.4, s: 0.85 },
-    { x: 13.2, z: 2.2, s: 0.85 },
+    { x: -11.4, z: -7.6, s: 1.15 },
+    { x: 11.4, z: -7.6, s: 1.15 },
+    { x: -7.2, z: -11.2, s: 0.95 },
+    { x: 7.2, z: -11.2, s: 0.95 },
+    { x: -13.1, z: -1.2, s: 0.85 },
+    { x: 13.1, z: -1.2, s: 0.85 },
   ];
   treeSpots.forEach((spot, i) => {
     const g = new THREE.Group();
     const s = spot.s;
-    g.add(box(0.42 * s, 1.5 * s, 0.42 * s, trunkMat, 0, 0.75 * s, 0, i * 0.4));
+    const rot = (i % 2 === 0 ? 1 : -1) * Math.PI / 8;
+    g.add(box(0.42 * s, 1.4 * s, 0.42 * s, trunkMat, 0, 0.7 * s, 0));
     const mat = canopyMats[i % canopyMats.length];
-    g.add(box(1.9 * s, 1.5 * s, 1.9 * s, mat, 0, 2.15 * s, 0, i * 0.7));
-    g.add(box(1.35 * s, 1.1 * s, 1.35 * s, mat, 0.35 * s, 3.15 * s, -0.2 * s, i * 0.7 + Math.PI / 4));
-    g.add(box(0.85 * s, 0.8 * s, 0.85 * s, canopyMats[(i + 1) % canopyMats.length], -0.75 * s, 2.7 * s, 0.55 * s, i * 0.5));
+    g.add(box(1.85 * s, 1.45 * s, 1.85 * s, mat, 0, 2.05 * s, 0, rot));
+    g.add(box(1.25 * s, 1.0 * s, 1.25 * s, canopyMats[(i + 1) % canopyMats.length], 0, 3.05 * s, 0, rot + Math.PI / 4));
     g.position.set(spot.x, -0.35, spot.z);
     root.add(g);
   });
 
-  // Crates stacked at outer corners.
+  // Two crate stacks at the back corners only, squared to the terrace.
   const crateSpots = [
-    { x: -11.6, z: 4.6, r: 0.4 },
-    { x: 11.8, z: 5.0, r: -0.3 },
-    { x: -9.2, z: -10.6, r: 0.9 },
-    { x: 9.6, z: -10.4, r: 0.2 },
+    { x: -9.6, z: -10.4 },
+    { x: 9.6, z: -10.4 },
   ];
   crateSpots.forEach((spot) => {
     const g = new THREE.Group();
-    const crate = (size: number, x: number, y: number, z: number, r: number) => {
+    const crate = (size: number, x: number, y: number, z: number) => {
       const c = new THREE.Group();
       c.add(box(size, size, size, crateMat, 0, 0, 0));
       c.add(box(size * 1.04, size * 0.16, size * 1.04, crateTrimMat, 0, size * 0.42, 0));
       c.add(box(size * 1.04, size * 0.16, size * 1.04, crateTrimMat, 0, -size * 0.42, 0));
       c.position.set(x, y, z);
-      c.rotation.y = r;
       g.add(c);
     };
-    crate(1.05, 0, 0.53, 0, spot.r);
-    crate(0.78, 0.95, 0.39, 0.35, spot.r + 0.5);
-    crate(0.66, 0.1, 1.38, -0.05, spot.r + Math.PI / 5);
+    crate(1.0, 0, 0.5, 0);
+    crate(0.72, 0.08, 1.36, -0.04);
     g.position.set(spot.x, -0.35, spot.z);
     root.add(g);
   });
 
-  // Faceted rocks (detail-0 dodecahedra, flat shaded — no smooth blobs).
+  // Faceted rocks (detail-0 dodecahedra, flat shaded — no smooth blobs),
+  // mirrored left/right and kept low.
   const rockSpots = [
-    { x: -11.8, z: -1.6, s: 0.95 },
-    { x: -9.8, z: -6.6, s: 0.8 },
-    { x: -4.6, z: -11.4, s: 1.0 },
-    { x: 5.0, z: -11.2, s: 0.9 },
-    { x: 10.4, z: -5.8, s: 0.92 },
-    { x: 12.2, z: -1.0, s: 0.75 },
-    { x: -11.0, z: 6.4, s: 0.78 },
-    { x: 11.2, z: 6.8, s: 0.82 },
+    { x: -10.6, z: -4.6, s: 0.85 },
+    { x: 10.6, z: -4.6, s: 0.85 },
+    { x: -4.8, z: -11.6, s: 0.9 },
+    { x: 4.8, z: -11.6, s: 0.9 },
+    { x: -11.6, z: 3.4, s: 0.7 },
+    { x: 11.6, z: 3.4, s: 0.7 },
   ];
   const rockInst = new THREE.InstancedMesh(trackGeo(new THREE.DodecahedronGeometry(0.68, 0)), rockMat, rockSpots.length);
   rockInst.castShadow = true;
@@ -522,38 +511,6 @@ export function buildFantasyArena(
   rockInst.instanceMatrix.needsUpdate = true;
   rockInst.computeBoundingSphere();
   root.add(rockInst);
-
-  // Diamond flower gems scattered along the terrace edges (not a circle).
-  const flowerCount = 48;
-  const flowerInst = new THREE.InstancedMesh(
-    trackGeo(new THREE.OctahedronGeometry(0.16, 0)),
-    std(0xffffff, 0.7, { flatShading: true }),
-    flowerCount,
-  );
-  const flowerPalette = [0xffb7cf, 0xfff0b0, 0xffffff, 0xbcd9ff, 0xffd9a8];
-  const flowerVerts = octVertices((playableRadius + 3.1) / IN);
-  for (let i = 0; i < flowerCount; i++) {
-    const edge = Math.floor(i / 6);
-    const f = ((i % 6) + 0.5) / 6 + ((i * 7) % 3 - 1) * 0.03;
-    const a = flowerVerts[edge];
-    const b = flowerVerts[(edge + 1) % 8];
-    const jitter = ((i * 13) % 5 - 2) * 0.22;
-    dummy.position.set(
-      a.x + (b.x - a.x) * f + jitter * 0.4,
-      -0.22,
-      a.z + (b.z - a.z) * f + jitter,
-    );
-    dummy.rotation.set(0, i * 0.9, 0);
-    dummy.scale.set(1, 1.5, 1);
-    dummy.updateMatrix();
-    flowerInst.setMatrixAt(i, dummy.matrix);
-    colorTmp.setHex(flowerPalette[i % flowerPalette.length]);
-    flowerInst.setColorAt(i, colorTmp);
-  }
-  flowerInst.instanceMatrix.needsUpdate = true;
-  if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
-  flowerInst.computeBoundingSphere();
-  root.add(flowerInst);
 
   /* ---------- 11. Floating octagon mini-islands ---------- */
   const islandSpecs = [
@@ -577,9 +534,8 @@ export function buildFantasyArena(
     bot.scale.x = STRETCH_X;
     bot.position.y = -2.1;
     g.add(top, bot);
-    g.add(box(0.34, 1.1, 0.34, trunkMat, 0.55, 0.9, -0.3));
-    g.add(box(1.55, 1.3, 1.55, canopyMats[i % canopyMats.length], 0.55, 2.0, -0.3, i * 0.6));
-    g.add(box(0.95, 0.85, 0.95, canopyMats[(i + 2) % canopyMats.length], -0.85, 0.8, 0.55, i * 0.9 + 0.4));
+    g.add(box(0.34, 1.1, 0.34, trunkMat, 0.4, 0.9, -0.25));
+    g.add(box(1.5, 1.25, 1.5, canopyMats[i % canopyMats.length], 0.4, 2.0, -0.25, Math.PI / 8));
     g.position.set(spec.x, spec.y, spec.z);
     g.scale.setScalar(spec.s);
     root.add(g);
@@ -590,7 +546,6 @@ export function buildFantasyArena(
   const cloudSpecs = [
     { x: -16, y: 9.5, z: -27, s: 1.7, speed: 0.25, phase: 0 },
     { x: 12, y: 10.8, z: -29, s: 2.0, speed: 0.18, phase: 2.2 },
-    { x: -2, y: 7.6, z: -33, s: 1.5, speed: 0.22, phase: 4.1 },
     { x: 25, y: 6.2, z: -23, s: 1.35, speed: 0.16, phase: 1.1 },
     { x: -27, y: 5.5, z: -19, s: 1.4, speed: 0.2, phase: 3.3 },
   ];
@@ -605,21 +560,22 @@ export function buildFantasyArena(
     puff(3.4, 1.0, 1.9, 0, 0, 0);
     puff(2.2, 0.9, 1.6, -0.5, 0.75, 0.1);
     puff(1.5, 0.8, 1.4, 1.35, 0.55, -0.1);
-    puff(1.3, 0.7, 1.3, -1.75, 0.4, -0.05);
     cg.position.set(spec.x, spec.y, spec.z);
     cg.scale.setScalar(spec.s);
     root.add(cg);
     clouds.push({ group: cg, baseX: spec.x, speed: spec.speed, phase: spec.phase });
   });
 
-  /* ---------- 13. Sparkle motes + sky ---------- */
+  /* ---------- 13. Faint sparkle motes + sky ---------- */
+  // Count stays 40 (the renderer's quality draw-ranges assume it), but the
+  // motes are smaller, fainter and float higher so they never read as drops.
   const moteCount = 40;
   const motePositions = new Float32Array(moteCount * 3);
   for (let i = 0; i < moteCount; i++) {
     const angle = (i / moteCount) * Math.PI * 2 * 3;
-    const rad = 1.6 + ((i * 7.3) % (playableRadius + 2.4));
+    const rad = 2.4 + ((i * 7.3) % (playableRadius + 2.4));
     motePositions[i * 3] = Math.cos(angle) * rad * STRETCH_X;
-    motePositions[i * 3 + 1] = 0.5 + ((i * 1.9) % 4.8);
+    motePositions[i * 3 + 1] = 1.4 + ((i * 1.9) % 4.2);
     motePositions[i * 3 + 2] = Math.sin(angle) * rad;
   }
   const moteGeo = trackGeo(new THREE.BufferGeometry());
@@ -627,9 +583,9 @@ export function buildFantasyArena(
   const moteMat = trackMat(
     new THREE.PointsMaterial({
       color: 0xfff0b8,
-      size: 0.17,
+      size: 0.1,
       transparent: true,
-      opacity: 0.76,
+      opacity: 0.45,
       depthWrite: false,
     }),
   );
@@ -653,17 +609,14 @@ export function buildFantasyArena(
     for (let i = 0; i < brazierFlames.length; i++) {
       const f = brazierFlames[i];
       const phase = f.userData.phase as number;
-      const pulse = 0.94 + Math.sin(time * 3.8 + phase) * 0.08;
+      const pulse = 0.97 + Math.sin(time * 3.8 + phase) * 0.03;
       f.scale.setScalar(pulse);
     }
-    // Spawn pads breathe so the entry direction reads at a glance.
+    // Spawn pads breathe very gently so the entry direction reads at a
+    // glance without flashing under the fight.
     spawnPadMats.forEach((m, i) => {
-      m.emissiveIntensity = 0.45 + Math.sin(time * 2.6 + i * 1.57) * 0.3;
+      m.emissiveIntensity = 0.12 + Math.sin(time * 2.6 + i * 1.57) * 0.05;
     });
-    if (crest) {
-      crest.rotation.y = time * 0.65;
-      crest.position.y = crestBaseY + Math.sin(time * 1.6) * 0.14;
-    }
     for (let i = 0; i < floatIslands.length; i++) {
       const fi = floatIslands[i];
       fi.group.position.y = fi.baseY + Math.sin(time * 0.55 + fi.phase) * 0.28;
@@ -677,7 +630,7 @@ export function buildFantasyArena(
     for (let i = 0; i < moteCount; i++) {
       const idx = i * 3 + 1;
       arr[idx] += 0.006;
-      if (arr[idx] > 5.6) arr[idx] = 0.45;
+      if (arr[idx] > 5.8) arr[idx] = 1.35;
     }
     attr.needsUpdate = true;
   };

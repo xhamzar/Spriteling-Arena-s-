@@ -24,8 +24,10 @@ function mulberry32(seed: number): () => number {
 export function createArenaTextures(maxAnisotropy: number): ArenaTextureSet {
   const rand = mulberry32(4217);
 
-  // 1. Square checker-tile arena floor (v28): large, sparse, low-contrast
-  // pastel tiles with thin straight grout — no rings, no radial pattern.
+  // 1. Square checker-tile arena floor (v32 clay-cookie tidy-up): very large,
+  // warm cream/caramel tiles at low contrast with soft cocoa grout. No
+  // inlays, no border frame, no rings — the centre stays clean under units,
+  // projectiles and pickups.
   const floorSize = 512;
   const albedoCanvas = document.createElement('canvas');
   albedoCanvas.width = floorSize;
@@ -37,36 +39,23 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextureSet {
   bumpCanvas.height = floorSize;
   const bctx = bumpCanvas.getContext('2d')!;
 
-  const tiles = 8; // big tiles, calm pattern under the fight
+  const tiles = 6; // extra-large tiles: a calm, sparse pattern under the fight
   const tile = floorSize / tiles;
   for (let ty = 0; ty < tiles; ty++) {
     for (let tx = 0; tx < tiles; tx++) {
       const light = (tx + ty) % 2 === 0;
-      actx.fillStyle = light ? '#eae3d3' : '#ddd4bf';
+      actx.fillStyle = light ? '#f4e7cb' : '#eedcb9';
       actx.fillRect(tx * tile, ty * tile, tile, tile);
-      bctx.fillStyle = light ? '#8a8a8a' : '#7c7c7c';
+      bctx.fillStyle = light ? '#8a8a8a' : '#828282';
       bctx.fillRect(tx * tile, ty * tile, tile, tile);
-      // Sparse small diamond inlay at some tile centres.
-      if ((tx * 3 + ty * 5) % 7 === 0) {
-        const cxp = tx * tile + tile / 2;
-        const cyp = ty * tile + tile / 2;
-        actx.fillStyle = 'rgba(27, 58, 102, 0.16)';
-        actx.beginPath();
-        actx.moveTo(cxp, cyp - 9);
-        actx.lineTo(cxp + 9, cyp);
-        actx.lineTo(cxp, cyp + 9);
-        actx.lineTo(cxp - 9, cyp);
-        actx.closePath();
-        actx.fill();
-      }
     }
   }
 
-  // Thin straight grout lines.
-  actx.strokeStyle = 'rgba(90, 96, 110, 0.35)';
+  // Thin, soft cocoa grout lines (stitched-cookie seams, not stone joints).
+  actx.strokeStyle = 'rgba(146, 104, 58, 0.20)';
   actx.lineWidth = 2;
-  bctx.strokeStyle = '#3f3f3f';
-  bctx.lineWidth = 3;
+  bctx.strokeStyle = '#5a5a5a';
+  bctx.lineWidth = 2;
   for (let i = 0; i <= tiles; i++) {
     const p = i * tile;
     actx.beginPath(); actx.moveTo(p, 0); actx.lineTo(p, floorSize); actx.stroke();
@@ -75,23 +64,16 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextureSet {
     bctx.beginPath(); bctx.moveTo(0, p); bctx.lineTo(floorSize, p); bctx.stroke();
   }
 
-  // Faint square border inlay near the rim.
-  actx.strokeStyle = 'rgba(27, 58, 102, 0.28)';
-  actx.lineWidth = 5;
-  actx.strokeRect(tile * 0.5, tile * 0.5, floorSize - tile, floorSize - tile);
-  actx.strokeStyle = 'rgba(222, 182, 102, 0.4)';
-  actx.lineWidth = 2;
-  actx.strokeRect(tile * 0.5 + 8, tile * 0.5 + 8, floorSize - tile - 16, floorSize - tile - 16);
-
-  // Light stone speckling (square flecks, kept subtle).
-  for (let i = 0; i < 1400; i++) {
+  // Barely-there clay mottling so the big tiles do not look flat-printed.
+  // Kept far below pickup/projectile contrast and away from any pattern.
+  for (let i = 0; i < 220; i++) {
     const px = rand() * floorSize;
     const py = rand() * floorSize;
-    const sz = 1 + rand() * 3;
+    const sz = 1 + rand() * 2.5;
     const bright = rand() > 0.45;
     actx.fillStyle = bright
-      ? `rgba(255, 252, 245, ${0.05 + rand() * 0.08})`
-      : `rgba(148, 140, 124, ${0.04 + rand() * 0.06})`;
+      ? `rgba(255, 250, 238, ${0.03 + rand() * 0.04})`
+      : `rgba(170, 128, 78, ${0.02 + rand() * 0.035})`;
     actx.fillRect(px, py, sz, sz);
   }
 
@@ -107,21 +89,22 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextureSet {
   floorBump.offset.set((1 - 1 / 1.13) / 2, 0);
   floorBump.anisotropy = Math.min(4, maxAnisotropy);
 
-  // 2. Soft Pastel Meadow Grass Texture with dappled sunlight & clover flecks
+  // 2. Calm pastel meadow grass (v32): fewer, softer patches so the terrace
+  // reads as one quiet storybook lawn behind the arena, not confetti.
   const grassCanvas = document.createElement('canvas');
   grassCanvas.width = 256;
   grassCanvas.height = 256;
   const gctx = grassCanvas.getContext('2d')!;
-  gctx.fillStyle = '#7bb86e';
+  gctx.fillStyle = '#86bd74';
   gctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 950; i++) {
+  for (let i = 0; i < 280; i++) {
     const x = rand() * 256;
     const y = rand() * 256;
-    const r = 2 + rand() * 9;
+    const r = 4 + rand() * 11;
     gctx.fillStyle =
       rand() > 0.48
-        ? `rgba(148, 206, 126, ${0.26 + rand() * 0.2})`
-        : `rgba(92, 152, 86, ${0.2 + rand() * 0.18})`;
+        ? `rgba(160, 214, 140, ${0.10 + rand() * 0.10})`
+        : `rgba(104, 166, 94, ${0.08 + rand() * 0.10})`;
     gctx.save();
     gctx.translate(x, y);
     gctx.rotate(rand() * Math.PI);
