@@ -27,6 +27,12 @@ interface PooledProjectile {
 export class ProjectilePool {
   public readonly container = new THREE.Group();
   private readonly items: PooledProjectile[] = [];
+  /**
+   * Styles whose rig is hidden because another layer draws the projectile
+   * body (v31: OpenVFX fireball/soap bubble for Fire/Water). The slot
+   * still tracks the simulated projectile; only the visual is replaced.
+   */
+  public readonly suppressedStyles = new Set<BasicAttackStyle>();
 
   constructor(capacity = 20, glowTexture?: THREE.Texture) {
     for (let i = 0; i < capacity; i++) {
@@ -76,7 +82,7 @@ export class ProjectilePool {
         slot.current = rig;
       }
       slot.active = true;
-      slot.group.visible = true;
+      slot.group.visible = !this.suppressedStyles.has(style);
       slot.group.position.set(p.x, p.y, p.z);
       slot.group.rotation.y = Math.atan2(p.vx, p.vz);
       slot.haloMat.color.setHex(p.emissiveColor);

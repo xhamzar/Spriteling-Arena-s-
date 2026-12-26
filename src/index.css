@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* Vendored OpenVFX source (v31) is not UI markup; keep Tailwind's
+   automatic content scan out of it so stray strings add no utilities. */
+@source not "./vfx";
 
 @theme {
   --font-display: "Baloo 2", system-ui, sans-serif;

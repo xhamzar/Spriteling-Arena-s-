@@ -306,6 +306,18 @@ export default function App() {
       );
     }
 
+    // Dev probe: ?autostart=1&char=ignis&ovfx=bolt&ovfxt=0.25
+    //   (one OpenVFX effect in front of the player, frozen at ovfxt s;
+    //   ovfx = bolt | bubble | fissure | frost)
+    if (params.get('autostart') === '1' && params.has('ovfx')) {
+      for (let i = 0; i < 30; i++) engine.fixedStep(1 / 60);
+      renderer.syncNow();
+      renderer.probeOpenVfx(
+        params.get('ovfx') as 'bolt' | 'bubble' | 'fissure' | 'frost',
+        Number(params.get('ovfxt')) || 0.25,
+      );
+    }
+
     if (params.get('autostart') === '1' && params.get('skill') === '1') {
       // Advance briefly so wave 10 Boss spawns before triggering the signature Ultimate
       for (let i = 0; i < 42; i++) engine.fixedStep(1 / 60);

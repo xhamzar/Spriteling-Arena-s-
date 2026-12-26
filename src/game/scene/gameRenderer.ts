@@ -35,6 +35,7 @@ import {
 } from './plushMotion';
 import { createPlushTextures, type PlushTextureSet } from './plushTextures';
 import { BasicAttackFx } from './basicAttackVfx';
+import { OpenVfxLayer, type OpenVfxKind } from './openVfx';
 import { ParticlePool, ProjectilePool } from './pools';
 import { SkillVfxManager } from './skillVfx';
 import { createArenaTextures, type ArenaTextureSet } from './textures';
@@ -84,6 +85,8 @@ export class GameRenderer {
   private particlePool!: ParticlePool;
   private skillVfx!: SkillVfxManager;
   private basicAttackFx!: BasicAttackFx;
+  /** v31 OpenVFX layer (4 approved effects); null if mounting failed. */
+  private openVfx: OpenVfxLayer | null = null;
   private unitRigs = new Map<string, ModularPlushRig>();
   private keyLight!: THREE.DirectionalLight;
   private impactLight!: THREE.PointLight;
@@ -281,6 +284,20 @@ export class GameRenderer {
       this.basicAttackFx = new BasicAttackFx();
       scene.add(this.basicAttackFx.container);
 
+      // v31: OpenVFX approved-effects layer on this same scene/camera.
+      // Fire/Water projectile bodies are drawn by OpenVFX instead of the
+      // pooled rigs; if the layer failed to mount, rigs stay as before.
+      const openVfx = new OpenVfxLayer(
+        scene, this.camera, renderer, this.settings, this.isSoftwareGl,
+      );
+      if (!openVfx.failed) {
+        this.openVfx = openVfx;
+        this.projectilePool.suppressedStyles.add('Fire');
+        this.projectilePool.suppressedStyles.add('Water');
+      }
+      renderer.domElement.dataset.openVfx = this.openVfx ? 'on' : 'off';
+      renderer.domElement.dataset.openVfxPlays = '0';
+
       this.unsubscribeEngine = this.engine.onEvent(this.handleCombatEvent);
       this.applyGraphicsQuality();
 
@@ -310,6 +327,7 @@ export class GameRenderer {
       this.trauma = 0;
       this.cameraRoll = 0;
     }
+    this.openVfx?.applySettings(this.settings);
     this.applyGraphicsQuality();
   }
 
@@ -406,6 +424,10 @@ export class GameRenderer {
   }
 
   public setCustomization(spritelingId: string, customization: CharacterCustomization): void {
+    if (spritelingId !== this.activeSpritelingId) {
+      // No leftover OpenVFX plays from the previous character.
+      this.openVfx?.clear();
+    }
     this.activeSpritelingId = spritelingId;
     this.activeCustomization = { ...customization };
     // Apply immediately to any active player rig(s) in scene
@@ -642,6 +664,20 @@ export class GameRenderer {
         if (event.isCrit) {
           this.skillVfx.spawnStarFlare(x, 1.05, z, elemHex, 1.35, 0.16, 0.85, false);
         }
+        // v31: OpenVFX draws the Fire/Water projectile body (the pooled
+        // rig for those styles is suppressed); muzzle/impact stay.
+        if (this.openVfx && event.team === Team.PLAYER
+          && (event.element === 'Fire' || event.element === 'Water')) {
+          const dirX = event.dirX ?? 0;
+          const dirZ = event.dirZ ?? 1;
+          const dist = this.estimateShotDistance(x, z, dirX, dirZ);
+          if (event.element === 'Fire') {
+            this.openVfx.playIgnisBasic(x, z, dirX, dirZ, dist, Boolean(event.isCrit));
+          } else {
+            this.openVfx.playAqualisBasic(x, z, dirX, dirZ, dist, Boolean(event.isCrit));
+          }
+          this.syncOpenVfxDataset();
+        }
         break;
       }
       case 'damage_dealt': {
@@ -743,6 +779,23 @@ export class GameRenderer {
         this.sound.playUltimate(playerProfile.element);
         this.vibrate(16);
         this.skillVfx.triggerUltimateBurst(x, z, radius, primary, secondary, style);
+        // v31: OpenVFX ground layer under the existing ultimate burst —
+        // fissure for Terron (quake), frost spread for Glacius (nova).
+        if (this.openVfx && style === 'quake' && playerProfile.element === 'Earth') {
+          const player = this.engine.getPrimaryPlayer();
+          const dirX = player ? x - player.x : 0.707;
+          const dirZ = player ? z - player.z : -0.707;
+          this.openVfx.playTerronUltimate(
+            x, z,
+            Math.hypot(dirX, dirZ) > 0.4 ? dirX : 0.707,
+            Math.hypot(dirX, dirZ) > 0.4 ? dirZ : -0.707,
+            radius,
+          );
+          this.syncOpenVfxDataset();
+        } else if (this.openVfx && style === 'nova' && playerProfile.element === 'Ice') {
+          this.openVfx.playGlaciusUltimate(x, z, radius);
+          this.syncOpenVfxDataset();
+        }
         // Particle budget per ultimate stays <= ~30 total (pool + sprites).
         // Motion language differs: embers/chips burst, droplets fling up,
         // pollen drifts up slowly, stars get sucked inward (handled in VFX).
@@ -864,6 +917,49 @@ export class GameRenderer {
         break;
     }
   };
+
+  /**
+   * Visual-only estimate of where a basic shot lands: the nearest living
+   * enemy roughly along the shot direction. Falls back to a mid-range
+   * distance so the OpenVFX flight still reads when nothing is in line.
+   */
+  private estimateShotDistance(x: number, z: number, dirX: number, dirZ: number): number {
+    let best = 5.2;
+    let bestProj = Number.POSITIVE_INFINITY;
+    for (const unit of this.engine.getUnits()) {
+      if (unit.team !== Team.ENEMY) continue;
+      if (unit.state === UnitState.DYING || unit.state === UnitState.DEAD) continue;
+      const dx = unit.x - x;
+      const dz = unit.z - z;
+      const proj = dx * dirX + dz * dirZ;
+      if (proj < 0.8 || proj > 10) continue;
+      const perp = Math.abs(dx * dirZ - dz * dirX);
+      if (perp > 1.4) continue;
+      if (proj < bestProj) {
+        bestProj = proj;
+        best = proj;
+      }
+    }
+    return best;
+  }
+
+  private syncOpenVfxDataset(): void {
+    const canvas = this.renderer?.domElement;
+    if (!canvas) return;
+    canvas.dataset.openVfx = this.openVfx && !this.openVfx.failed ? 'on' : 'off';
+    canvas.dataset.openVfxPlays = String(this.openVfx?.playCount ?? 0);
+  }
+
+  /** Dev probe: play one OpenVFX effect in front of the player, frozen. */
+  public probeOpenVfx(kind: OpenVfxKind, seconds: number): void {
+    const player = this.engine.getPrimaryPlayer();
+    const x = player ? player.x : 0;
+    const z = player ? player.z : 0;
+    this.openVfx?.probePlay(kind, x, z);
+    this.syncOpenVfxDataset();
+    this.advanceVfxForProbe(seconds, true);
+    this.syncNow();
+  }
 
   private triggerImpactLight(x: number, z: number, colorHex: number, intensity: number): void {
     if (!this.impactLight) return;
@@ -1347,7 +1443,9 @@ export class GameRenderer {
       this.skillVfx?.update(1 / 60);
       this.basicAttackFx?.update(1 / 60);
       this.particlePool?.update(1 / 60);
+      this.openVfx?.update(1 / 60);
     }
+    this.syncOpenVfxDataset();
     if (freeze) this.probeFrozen = true;
     this.syncNow();
   }
@@ -1412,6 +1510,23 @@ export class GameRenderer {
         this.particlePool.update(rawDt);
         this.skillVfx.update(rawDt);
         this.basicAttackFx.update(rawDt);
+        // OpenVFX clock follows battle speed so flights stay synced with
+        // the simulated projectiles; it freezes while the game is paused.
+        const phase = this.engine.getPhase();
+        this.openVfx?.setPaused(phase === GamePhase.PAUSED);
+        if (phase !== GamePhase.PAUSED) {
+          this.openVfx?.update(rawDt * this.settings.battleSpeed);
+        }
+        if (phase !== this.lastPhase
+          && (phase === GamePhase.MAIN_MENU || phase === GamePhase.CHARACTER_SELECT)) {
+          // Restart / back to menu: no leftover plays.
+          this.openVfx?.clear();
+        }
+        if (this.openVfx?.failed && this.projectilePool.suppressedStyles.size > 0) {
+          // Layer died mid-run: bring the original rigs back.
+          this.projectilePool.suppressedStyles.clear();
+          this.syncOpenVfxDataset();
+        }
       }
       this.updateCamera(rawDt, time);
 
@@ -1461,6 +1576,8 @@ export class GameRenderer {
     });
     this.unitRigs.clear();
 
+    this.openVfx?.dispose();
+    this.openVfx = null;
     this.projectilePool?.dispose();
     this.particlePool?.dispose();
     this.skillVfx?.dispose();

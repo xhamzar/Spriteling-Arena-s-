@@ -1,0 +1,407 @@
+{
+  "format": 1,
+  "registry": {
+    "name": "openvfx",
+    "version": "0.1.0",
+    "revision": "ad9c15e2bde3e971",
+    "source": "https://openvfx.ai/registry/"
+  },
+  "sets": [
+    "core",
+    "host:three",
+    "render:three",
+    "theme:storybook"
+  ],
+  "effects": {
+    "earth.fissure": {
+      "hash": "3c27aef05f2e70e91762997369629c503f5c1d8857d88796bf0ada70824416c1",
+      "title": "Fissure",
+      "files": [
+        "effects/earth/fissure.ts",
+        "shapes/basic.ts",
+        "shapes/fissure.ts"
+      ],
+      "roles": {
+        "glow": "light",
+        "crack": "physical",
+        "dust": "physical",
+        "chunks": "physical",
+        "embers": "physical",
+        "light": "light"
+      },
+      "taggedKind": "branch"
+    },
+    "ice.frost-spread": {
+      "hash": "e5fe5d967f6b8208b396b235c7ef7a3a9245c582fc7366c12a46392fac865a83",
+      "title": "Frost spread",
+      "files": [
+        "effects/ice/frost-spread.ts",
+        "shapes/frost-spread.ts"
+      ],
+      "roles": {
+        "sheen": "light",
+        "veins": "physical",
+        "crystals": "physical",
+        "mist": "physical",
+        "glints": "light",
+        "light": "light"
+      },
+      "taggedKind": "creep"
+    },
+    "projectile.bolt": {
+      "hash": "d2f72f95bd5e991153c1895d311e8de07fe3bfc1b0550a64bb23181338ea1538",
+      "title": "Energy bolt",
+      "files": [
+        "effects/projectile/bolt.ts",
+        "shapes/basic.ts"
+      ],
+      "roles": {
+        "launch": "physical",
+        "trail": "physical",
+        "embers": "physical",
+        "head": "light",
+        "burst": "cue",
+        "ring": "cue",
+        "sparks": "physical",
+        "light": "light"
+      },
+      "taggedKind": "trail"
+    },
+    "projectile.bubble-shot": {
+      "hash": "7dc0dfe0e01459ba5acc9abd7f7e47953c7d2500611ecfc3e9746b5c8f4c7fc9",
+      "title": "Bubble shot",
+      "files": [
+        "effects/projectile/bubble-shot.ts",
+        "shapes/basic.ts",
+        "shapes/bubble-shot.ts",
+        "shapes/solid.ts"
+      ],
+      "roles": {
+        "bubble": "physical",
+        "trailBubbles": "physical",
+        "popRing": "cue",
+        "droplets": "physical",
+        "mist": "physical",
+        "light": "light"
+      }
+    }
+  },
+  "files": {
+    "core/backdrop.ts": {
+      "sha256": "5a0935e4ff2531c400ad20b93d393bc54299860cea51f7ad5999661d6ee8c3d4",
+      "bytes": 2132
+    },
+    "core/budget.ts": {
+      "sha256": "7fa5e64c756bb52bfa3617d2e00a198544ca0108c5ba213fab416f5aef2986c8",
+      "bytes": 15743
+    },
+    "core/compose.ts": {
+      "sha256": "c5b3289712049ddb89b2ee8c8b91c205c6a880f04e0a5a95807f149f1456a4c7",
+      "bytes": 12185
+    },
+    "core/context.ts": {
+      "sha256": "6a1bc9008e2cdd33c091c4efadcc28aab6cb3ee402c4bc9fb364e42f24334548",
+      "bytes": 3172
+    },
+    "core/curve.ts": {
+      "sha256": "3f85623d34fac5bec89edbe39b5e108c9c8f25923cb9305ef13dc3a3704bceb7",
+      "bytes": 3647
+    },
+    "core/decal.ts": {
+      "sha256": "66c73f2d58c6cc806f519f2592e6f3f602b13ac2239968c1ca3374162a05ff64",
+      "bytes": 1782
+    },
+    "core/define.ts": {
+      "sha256": "50c6b035c5278e013a268686ce7833de28e53605b6a581d104abb758245b0ed8",
+      "bytes": 8290
+    },
+    "core/describe.ts": {
+      "sha256": "6133fc70daa3acf9df3f05568422ea9fc146a3979a8410c28bd101f14280255d",
+      "bytes": 18775
+    },
+    "core/events-standard.ts": {
+      "sha256": "5137753980bc6d6dfe8e6ec42ff6fda69690350bc17bf04da22f1060fc0ef3d6",
+      "bytes": 11559
+    },
+    "core/field-paths.ts": {
+      "sha256": "9d0de2c20d1f9b88f4e32dcb2bf9ca0798564b8cfeed4aaa367f3eb12d7421db",
+      "bytes": 2928
+    },
+    "core/field.ts": {
+      "sha256": "e298fb0fe4f23567b076b7b57f776f6ebaf2fddca7ecc51aec556433a0f6e96f",
+      "bytes": 7110
+    },
+    "core/find.ts": {
+      "sha256": "b9831b899f62ce53d6f3a4e03d20394c458b00354efedfdc3b7262959c6cc46e",
+      "bytes": 165446
+    },
+    "core/flash.ts": {
+      "sha256": "5b5ca2ad7da9ff4a8144203bf8048c51374d98274cfa20ed04be4abf2a8d8f8f",
+      "bytes": 4977
+    },
+    "core/flipbook-glsl.ts": {
+      "sha256": "3b468a8167895ea48181c008f85f113ee9393337de3d16f214f30c96f04e3436",
+      "bytes": 5280
+    },
+    "core/flipbook.ts": {
+      "sha256": "3c3316001f0f148e9a1fed2e491861e7d378160bf657b4d97d496c3c560133d3",
+      "bytes": 1380
+    },
+    "core/frame.ts": {
+      "sha256": "5e1321f08c4a18c38dd0c0c4e55154c9c0b55f60d95cc4f8d47677537cd2959c",
+      "bytes": 14461
+    },
+    "core/glsl-contact.ts": {
+      "sha256": "d4aed77868712b4c797d879714a707fc37c10894666f84e950345307738c76ec",
+      "bytes": 3087
+    },
+    "core/glsl-field.ts": {
+      "sha256": "a80fe26765aef1709176793c05045383bb5122eb6027b016ad651fd8d1b437c3",
+      "bytes": 5926
+    },
+    "core/glsl-flight.ts": {
+      "sha256": "fee65f31d764c8716f01060f0d9660f458423fa4cb825e5cbb67f36c43961fa6",
+      "bytes": 3554
+    },
+    "core/glsl-mesh.ts": {
+      "sha256": "796d14312eaa9b4c95f849615c2e3b4564225d2541a8b4bae48181d0568d9846",
+      "bytes": 4155
+    },
+    "core/glsl.ts": {
+      "sha256": "920067a5c7a98e015a847c1bd54ab11dc75c671cab4d825bf2864a0fc66eab72",
+      "bytes": 40427
+    },
+    "core/ground.ts": {
+      "sha256": "703e75e96f029f1c0d24222dce75b0fb6c4a3f05c5aed056c444f196d023f628",
+      "bytes": 2021
+    },
+    "core/index.ts": {
+      "sha256": "51d15580260bcf56534ebb2ab471dde86946aae6307e3b302ae90ad028059c8b",
+      "bytes": 776
+    },
+    "core/kind-data.ts": {
+      "sha256": "777c1e309c0da325ddb2747a9c5be4421ca26fc065b2d767c4fa9c9f006eee5a",
+      "bytes": 139,
+      "generated": true
+    },
+    "core/layers.ts": {
+      "sha256": "a3fee4ac87e08b30f62efd2f8936167c633fae776a32cccc542b59afbc6b0fa1",
+      "bytes": 73495
+    },
+    "core/look.ts": {
+      "sha256": "a4b3b1428ebee9cf46af29ad1a1a8f7101211116740e7eac16c19e487c786709",
+      "bytes": 24406
+    },
+    "core/materials.ts": {
+      "sha256": "9eb6f797ffe0b1b5c4d1ab65fb7af755dc6a12f1f677bc4003ef2f8123eb36df",
+      "bytes": 6792
+    },
+    "core/mesh-geometry.ts": {
+      "sha256": "cdd8e750dd034453dbad5c9e749abd1653cdeed1e560c33a40a90ab1538305cb",
+      "bytes": 4134
+    },
+    "core/mesh-solids.ts": {
+      "sha256": "ae33ea6a376f19c5115c1aa5ccc3cf4ac02c9cc337c0cfb13b8f1b50cc5b687c",
+      "bytes": 9696
+    },
+    "core/mesh.ts": {
+      "sha256": "a5a679f2d24652be5bc797f0d3baa35682ee4e1637f29d4aedd93ae932ee77f0",
+      "bytes": 7112
+    },
+    "core/mix.ts": {
+      "sha256": "028c78a4f155e63e59f1b7c9734a23a47e4d9b9727dda342de079d0b786f8bb1",
+      "bytes": 48968
+    },
+    "core/options.ts": {
+      "sha256": "960b2d84a2c7a4206cf9726ee010d0b6903950c251208fdc4b6be47f6b051f55",
+      "bytes": 6808
+    },
+    "core/part.ts": {
+      "sha256": "41ab4b58103760c1622877c485d17f6debbd1f8f580cec5dcbc47e4913472e46",
+      "bytes": 14361
+    },
+    "core/player.ts": {
+      "sha256": "cb041ebb00d8cdc7d33c3156f9dd72998163ef43a7422b4a3b437d1a08717b77",
+      "bytes": 76204
+    },
+    "core/preset.ts": {
+      "sha256": "adae38b30d19f0034ac576aada8c65cb73cb91b47d7300b19c489e7de50e6a29",
+      "bytes": 9091
+    },
+    "core/profile.ts": {
+      "sha256": "b5c54d62381def36712a129358a55d5d726d1e5553a6b4306db441e28af9f74a",
+      "bytes": 7667
+    },
+    "core/reach.ts": {
+      "sha256": "c3760c35375f9cd142e07dbdd2032e1c3def8e2f62cc69e7f7ab4daffb43b622",
+      "bytes": 22023
+    },
+    "core/resolve.ts": {
+      "sha256": "32056062a576b91a041e6cfd417ce13d427e1840a415084a8130c05886af6f84",
+      "bytes": 18698
+    },
+    "core/rng.ts": {
+      "sha256": "4a521d4b95e8ebf4607179c4398b7290998375d1fd9773a09de3216bf13d2f5d",
+      "bytes": 2844
+    },
+    "core/role-data.ts": {
+      "sha256": "e9a4b5602ade96e27024d8a1635a9d7387ac95c1c91625a1c381a2ad1ae5bdcc",
+      "bytes": 651,
+      "generated": true
+    },
+    "core/runtime.ts": {
+      "sha256": "b71a30de8714b874a9c813545fa9767c208c3a2e4d9ae68880a793a5ce472c2d",
+      "bytes": 1550
+    },
+    "core/sheet-uniforms.ts": {
+      "sha256": "dea07deaace13da32f2af1d10a631045ed797e10a097777dfe180ceef7531dff",
+      "bytes": 2957
+    },
+    "core/sim.ts": {
+      "sha256": "1a2935b41e200295792a2a524a4d0bb598e9721b7dade0c389c9268e5d962c9e",
+      "bytes": 9766
+    },
+    "core/style.ts": {
+      "sha256": "c0d9be232eb736fc948c0582f4b9811d93750533a0f9eac3ef4208f68b581e68",
+      "bytes": 41985
+    },
+    "core/surface.ts": {
+      "sha256": "7e81fb5e7a7a666953fe8a842f9ee4e1282e8f92edcf85c5a43edb1b9c020937",
+      "bytes": 6968
+    },
+    "core/types.ts": {
+      "sha256": "7f2d8020212af548ace76886d1e59291241dba199c206da221ab18d27ad78106",
+      "bytes": 54041
+    },
+    "core/velocity-stretch.ts": {
+      "sha256": "9f4824c324b03b598e6e274bbbb13c9f91978ad735eff84433ed387ba62e8c2d",
+      "bytes": 1854
+    },
+    "core/volume.ts": {
+      "sha256": "e3c510c3fbe904c4ba3a9824adcad8ab49ad0dbb8c02f3dd36503c5d38972ebe",
+      "bytes": 8428
+    },
+    "core/warp-sampling.ts": {
+      "sha256": "0707b0ab2562f45a0642914cedb14a05565b7672493330a7ab18201e16501ab8",
+      "bytes": 1785
+    },
+    "effects/earth/fissure.ts": {
+      "sha256": "a940db1e0f6c38e7ff5e911e8833a2293fd9aefa0f57033e6b96ba6b85f7f1eb",
+      "bytes": 11268
+    },
+    "effects/ice/frost-spread.ts": {
+      "sha256": "8b887837b46c9b2696bb7b90ff10f5374fffba7c53ff6a483c962625ea126233",
+      "bytes": 11259
+    },
+    "effects/index.ts": {
+      "sha256": "0586763f8a1baa9731b27aca2ed895799f33872bcee7618852d15d9063a40c7e",
+      "bytes": 387,
+      "generated": true
+    },
+    "effects/projectile/bolt.ts": {
+      "sha256": "2a44c1e7121594d7fd59e767a83e0101b859291c9b627547affcc6c017d71e81",
+      "bytes": 6932
+    },
+    "effects/projectile/bubble-shot.ts": {
+      "sha256": "51af6d942c62007e9fd9b25fb4ac6e7f927acffa57787523b655e08823d62fba",
+      "bytes": 12182
+    },
+    "hosts/lib/clock.ts": {
+      "sha256": "21497f822b7da9f7834ffdcea92ac0ea0ab9b61d1c5c50d043cb00069c3e09bd",
+      "bytes": 2487
+    },
+    "hosts/lib/live-assets.ts": {
+      "sha256": "8640a532eb05e1038688f93abd3afe76678c072be3991cdaf864c4c345a505da",
+      "bytes": 5089
+    },
+    "hosts/lib/path-data.ts": {
+      "sha256": "27322128fe3f471c28bdced0f3e8972e1abb5a6500c01708930935bbbee44b8f",
+      "bytes": 53,
+      "generated": true
+    },
+    "hosts/lib/quality.ts": {
+      "sha256": "523f673517cb0d0e7572368cba3d74dcc891bfb385d6a2242ec782120608a4cc",
+      "bytes": 6445
+    },
+    "hosts/lib/theme-sheets.ts": {
+      "sha256": "4e56395b08fca88003cb5c3651d67d92707a944280a4fcc3fffc8f389a2ad01d",
+      "bytes": 2961
+    },
+    "hosts/lib/three-object.ts": {
+      "sha256": "0af31ec8051cb87fb4f72218b19ff4c175c025eb7a97e7751b4609ebbe2f0198",
+      "bytes": 19001
+    },
+    "hosts/lib/warm.ts": {
+      "sha256": "2397c07d64c1a5c33cf116a3407e20887656341f316871d436e35f508731ba1b",
+      "bytes": 960
+    },
+    "hosts/three.ts": {
+      "sha256": "19d4da59cf3d61a447514c69d5cb2b5b1d08ace71c78980476a293e42ab0112f",
+      "bytes": 18483
+    },
+    "render/three/mesh.ts": {
+      "sha256": "c2e12819b878c530046360b7d0fe3dec316d65b50441f8145a796ed5a47e5725",
+      "bytes": 1156
+    },
+    "render/three/renderer.ts": {
+      "sha256": "3d7421e47934b4f0954d0f779a79163fe90fd646a7a5488773a882f35e8ad677",
+      "bytes": 49933
+    },
+    "render/three/screen-copy.ts": {
+      "sha256": "d1de1066bac8821515875c5b285c2ec3183955e82e7a0f958be3431f6cb9f848",
+      "bytes": 1228
+    },
+    "render/three/volume-cache.ts": {
+      "sha256": "92751cb1066dfcffa5a95db25ae9ddcd778e0274d343fb27682aa1f6d76d79d4",
+      "bytes": 4899
+    },
+    "render/three/volume-shader.ts": {
+      "sha256": "4f720c6d5fff4e27bb56b334f4326beb3a0015c77e71859fa51b669484051685",
+      "bytes": 9339
+    },
+    "render/three/volume.ts": {
+      "sha256": "f38b10118a3c7e51ec80a8bd509748716b61007f60d3080dd451fc2bfba49b38",
+      "bytes": 13163
+    },
+    "render/three/warm.ts": {
+      "sha256": "10903add348b33e4dde3d6265baaa1963a3d33fadfc15d62994cc0275be1ade4",
+      "bytes": 10253
+    },
+    "render/three/world.ts": {
+      "sha256": "3ff9e6a21f66a282e38bc6d8e58a6a47bc77b832daeb21c5ce550385b3f3d2d2",
+      "bytes": 9241
+    },
+    "shapes/basic.ts": {
+      "sha256": "72af4c2bb5f3f9024a5cb369f02871c49fa1af77176242057f0f81300d86f16f",
+      "bytes": 3163
+    },
+    "shapes/bubble-shot.ts": {
+      "sha256": "d2453ba7d739de8bbd240af59836c5214b603e0863ec18d597cb4e25b56cbb2b",
+      "bytes": 4748
+    },
+    "shapes/fissure.ts": {
+      "sha256": "50d42f14588a6b9f751f0cd6990165a618e0decb7c90bf0746801545b82c5c4a",
+      "bytes": 6217
+    },
+    "shapes/frost-spread.ts": {
+      "sha256": "3ee624d8ecc1cc3204301d2c4b3eac0c89f6062f8757c2d58b9def4d17635b8e",
+      "bytes": 7823
+    },
+    "shapes/matter.ts": {
+      "sha256": "2f3d2faeddb124fe269a01d53a35af8d6e7476129f275e0b108f7907a1169d7f",
+      "bytes": 10237
+    },
+    "shapes/solid.ts": {
+      "sha256": "a6ab8914e8e4bc2eb94779672aa3211af27ffd05493ae7426f0e95bc2076d25f",
+      "bytes": 1261
+    },
+    "shapes/warp.ts": {
+      "sha256": "29c4f3f77c4616ffae88424b7ff749a219c82ab83e55f9e6a7f503d02ba58458",
+      "bytes": 2622
+    },
+    "themes/storybook.ts": {
+      "sha256": "ab2fd18d5736ac44a43150c77cb1f22641fe1864b4826ddaa9c2a8c69b10fdf5",
+      "bytes": 1205
+    }
+  }
+}
